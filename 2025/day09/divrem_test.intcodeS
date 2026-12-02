@@ -16,11 +16,6 @@ hlt
 #
 # (b=1 is also valid, but that will just spend a lot of unnecessary time to return (a, 0))
 #
-# Originally, 
-#
-# In theory, should require approximately 17 instructions times ceil(log2(a) - log2(b)).
-# In practice, seems to take much more? I need to study it more.
-#
 # Upon return:
 #       ~1 is q
 #		~2 is r
@@ -53,8 +48,7 @@ add push_count 1 push_count
 @jlt ~0 r &double_b
 
 # okay, ~0 is (2^n)b for the smallest nonnegative integer n such that (2^n)b >= a
-# UNLESS a < b
-# push_count is the one more than the number of times we did 'rbo 1', which is always at least 2 here
+# push_count is the one more than the number of times we did 'rbo 1'
 
 pop_loop:
 mul q 2 q

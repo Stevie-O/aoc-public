@@ -404,7 +404,7 @@ no_truncate:
 @fn 1 execute_cpu(output_callback) local(opcode, operand) global(program_code, program_length, pc, reg_A_ptr, reg_A_len, reg_B_ptr, reg_B_len, reg_C_ptr, reg_C_len, reg_D_ptr, reg_D_len, reg_B_start, reg_D_start, invalid_opcode_or_operand, bits_to_int, infinite_loop_detected, dealias_b, copy_c_to_d, xor_b_and_d, int_to_bits, reg_B_isalias)
 
 @cpy 0 pc
-@cpy 1 adv_executed
+@cpy 10 adv_executed
 @cpy 999999 watchdog
 
 execute_next_instruction:
@@ -495,7 +495,7 @@ mul operand -1 operand
 add reg_A_len operand reg_A_len
 
 # we modified A. make a note of this, so that JNZ knows we're doing meaningful work
-@cpy 1 adv_executed
+@cpy 10 adv_executed
 
 @jmp &execute_next_instruction
 
@@ -570,10 +570,12 @@ add pc -2 jnz_jmpfrom
 # if this is a *forwards* jump, then it can't form an infinite loop
 @jlt jnz_jmpfrom:0 operand &jnz_jump
 
-# if A hasn't been modified since the last backwards JNZ call, this program will *probably* never terminate,
-# though I Haven't proven it
+# if A hasn't been modified since the last backwards JNZ call, this program will *probably* never terminate
+# I don't believe it's possible to execute more than three iterations where A remains unmodified and have A modified on the fourth
+# if it's *possible* to reach three, it involves having C initialized to nonzero and having the JNZ at the end skip
+# the first few instructions
 jf adv_executed:1 &infinite_loop_detected
-@cpy 0 adv_executed
+add adv_executed -1 adv_executed
 
 jnz_jump:
 # jump to the specified address

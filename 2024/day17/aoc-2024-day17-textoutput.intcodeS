@@ -423,7 +423,6 @@ exitfn:
 @endfn
 
 
-
 @raw errmsg_ptr:0 strlen:0 tmpchar:0
 die_with_message:
 # @str puts a length prefix

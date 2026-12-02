@@ -84,7 +84,7 @@ void Main()
 		});
 		*/
 		
-		if (dc_flamegraph != null && a <= b) continue; // while it's important to verify cases where a<=b, they aren't interesting from a flamegraph perspective
+		if (false && dc_flamegraph != null && a <= b) continue; // while it's important to verify cases where a<=b, they aren't interesting from a flamegraph perspective
 		var results = new List<long>();
 		cpu_work = cpu_work.WithIO(
 			ArrayInput.Create((long)a, (long)b),
