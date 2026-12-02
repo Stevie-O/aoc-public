@@ -197,6 +197,23 @@ attempt_to_pop_from_empty_heap:
 
 @fn 0 record_type_count() global(counts_array_count, counts_array_start, prev_type, prev_type_count, low1_id, low1_count, low2_id, low2_count, low3_id, low3_count, top1_id, top1_count, top2_id, top2_count, top3_id, top3_count)
 
+# out 16
+# out prev_type
+# out 16
+# out prev_type_count
+# out 16
+# out low1_count
+# out 16
+# out low2_count
+# out 16
+# out low3_count
+# out 16
+# out top1_count
+# out 16
+# out top2_count
+# out 16
+# out top3_count
+
 # I *could* have made this fancier, but unrolling them is simpler and less error-prone, due to
 # a lack of indirection support in Intcode
 
@@ -224,12 +241,8 @@ jt top3_count &auto__return
 @jmp &check_top
 
 new_low3:
-@cpy low2_count low3_count
-@cpy low2_id low3_id
-@cpy low1_count low2_count
-@cpy low1_id low2_id
-@cpy prev_type_count low1_count
-@cpy prev_type low1_id
+@cpy prev_type_count low3_count
+@cpy prev_type low3_id
 jt top3_count &auto__return
 @jmp &check_top
 
@@ -256,12 +269,9 @@ new_top2:
 @jmp &auto__return
 
 new_top3:
-@cpy top2_count top3_count
-@cpy top2_id top3_id
-@cpy top1_count top2_count
-@cpy top1_id top2_id
-@cpy prev_type_count top1_count
-@cpy prev_type top1_id
+@cpy prev_type_count top3_count
+@cpy prev_type top3_id
+
 
 @endfn
 
@@ -270,6 +280,7 @@ new_top3:
 # simple_lt(a, b)
 #
 # min-heap comparison function for heapify_1w
+# (NOTE: it looks like this actually makes it a max-heap. for this implementation, it doesn't matter)
 
 @fn 1 simple_lt(a, b)
 lt a b return0

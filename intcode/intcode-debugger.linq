@@ -43,12 +43,12 @@ void Main()
 			);
 	//cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
 	//	cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
-	
+
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day01.txt"
-		WorkDir, "example.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day01.txt"
+		//WorkDir, "example.txt"
 		);
-	
+
 	var puzzle_input = File.ReadAllText(input_path);
 	//var day22_prices = File.ReadAllText(Path.Combine(dir, "day22-prices.txt"));
 
@@ -67,7 +67,7 @@ void Main()
 				Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"intcode-execlog.txt"), false, new UTF8Encoding(false))
 				);
 		//Console.WriteLine("PART 1");
-		RunUntilHalt(cpu, instruction_limit: 10_000);
+		RunUntilHalt(cpu, instruction_limit: 10_000_000);
 		/*
 		Console.WriteLine("-----------------");
 		cpu = cpu.Patch((1, 1));
@@ -179,10 +179,11 @@ class ExecutionLogFileWriter : IDisposable
 		Last1000Instructions.Enqueue(full_message);
 		if (Last1000Instructions.Count > MaxTraceLog) Last1000Instructions.Dequeue();
 	}
+	public int Rdtsc => instr_num;
 }
 
 TextWriter OutputTextWriter = Console.Out;
-bool OutputLiterals = true;
+bool OutputLiterals = false;
 
 bool dle_received = false;
 const byte DLE = 16;
@@ -192,7 +193,7 @@ void PrintOutput(memval_t value)
 	{
 		dle_received = false;
 		if (OutputLiterals) OutputTextWriter.Write(value);
-		else value.Dump("Dumped value");
+		else value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
 		return;
 	}
 	if (value == '\n') OutputTextWriter.WriteLine();
@@ -516,10 +517,12 @@ class IntcodeCpu
 	IntcodeCpu ConsumeInput(int newPc, int dest, ExecutionTrace trace = null)
 	{
 		Input = Input.Dequeue(out var value);
-		Memory[dest] = value;
+		return WriteMemory(newPc, dest, value, _trace);
+/*&		Memory[dest] = value;
 		Pc = newPc;
 		this._trace = trace;
 		return this;
+		*/
 	}
 
 	// instruction arguments are: (&in1|in1), (&in2|in2), &dest
