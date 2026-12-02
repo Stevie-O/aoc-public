@@ -168,6 +168,8 @@ add current_opcode neg_position dist
 add dist 6 dist
 no_wrap:
 add part1_answer dist part1_answer
+# don't forget to move the robot to the new position
+@cpy current_opcode part1_position
 
 @endfn
 
@@ -180,25 +182,23 @@ add part1_answer dist part1_answer
 #
 # ... more efficiently than my original C# solution, now that I've had time to think about it.
 
-@fn 2 solve_part2() local(next_color_count, cur_color, dist_acc, dist_tmp) global(opcode_counts)
+@fn 0 solve_part2() local(next_color_count, next_color, cur_color, dist_acc, dist_tmp) global(opcode_counts, part2_answer)
 
-mul return0 0 dist_acc
 # NOTE: we are guaranteed that total_count>0 because this isn't called if total_count is zero
 
 # opcode_counts[0] is r_count
-mul opcode_counts 6 dist_tmp
-add dist_acc dist_tmp dist_acc
+mul opcode_counts 6 dist_acc
 
 # NOTE: cur_color is **negative** here! -1 for 'o', -2 for 'y', etc. and r is -6
 @cpy -6 cur_color
 # there's no 'r's left, so try jumping to a 'v' waypoint
-@cpy 5 return0
+@cpy 5 next_color
 seek_color:
-add &opcode_counts return0 read_ptr
+add &opcode_counts next_color read_ptr
 @cpy read_ptr:*0 next_color_count
 jt next_color_count &found_color
-add return0 -1 return0
-jt return0 &seek_color
+add next_color -1 next_color
+jt next_color &seek_color
 # we're out of colors.
 @jmp &end
 
@@ -206,19 +206,22 @@ found_color:
 # when we go from r->v: cur=-6 next=5 dist_tmp=-1 then 5 (correct)
 # when we go from v->b: cur=-5 next=4 dist_tmp=-1 then 5 (correct)
 # if we go from   r->o: cur=-6 next=1 dist_tmp=-5 then 1 (correct)
-add cur_color return0 dist_tmp
+add cur_color next_color dist_tmp
 add dist_tmp 6 dist_tmp
 # move the robot to the first waypoint of this color
 add dist_acc dist_tmp dist_acc
+# then zoom it past the remaining (n-1) waypoints of the same color
 add next_color_count -1 next_color_count
 mul next_color_count 6 dist_tmp
 # now move the robot to the remainder of the waypoints of this color
 add dist_acc dist_tmp dist_acc
 
-mul return0 -1 cur_color
+mul next_color -1 cur_color
+add next_color -1 next_color
+jt next_color &seek_color
 
 end:
-@cpy dist_acc return1
+@cpy dist_acc part2_answer
 
 @endfn
 
