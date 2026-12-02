@@ -14,10 +14,10 @@ static string WorkDir;
 void Main()
 {
 	Util.NewProcess = true;
-	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2025/day02");
+	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day01");
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));
 	_memoryMap = File.ReadAllLines(Path.Combine(dir, "a.map"))
-		.Where(l => l.Trim().Length > 0)
+		.Where(l => l.Trim().Length > 0 && !l.EndsWith("__auto__endfn")) // __auto__endfn almost always aliases with something else
 		.Select(l =>
 		{
 			var m = Regex.Match(l, @"^(-?[0-9]+)\s+(\S+)$");
@@ -37,22 +37,25 @@ void Main()
 	//	OutputTextWriter = stdout_file;
 	//	OutputLiterals = true;
 
-	cpu = cpu.Patch((3, 1), (4, 1)
-		, (7, 1)
-		);
+	if (false)
+		cpu = cpu.Patch((3, 1), (4, 1)
+			, (7, 1)
+			);
 	//cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
 	//	cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
-
-	var day22_input = File.ReadAllText(
-		//Path.Combine(dir, "example.txt")
-		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2025\day02.txt")
+	
+	var input_path = Path.Combine(
+		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day01.txt"
+		WorkDir, "example.txt"
 		);
+	
+	var puzzle_input = File.ReadAllText(input_path);
 	//var day22_prices = File.ReadAllText(Path.Combine(dir, "day22-prices.txt"));
 
 	//DebugDay22PatternMemory(cpu, day22_prices);
 	//return;
 
-	cpu = cpu.WithIO(new IntcodeInput(day22_input),
+	cpu = cpu.WithIO(new IntcodeInput(puzzle_input),
 		PrintOutput
 	);
 
@@ -204,6 +207,7 @@ void PrintOutput(memval_t value)
 
 static HashSet<int> Breakpoints = new HashSet<int>()
 {
+	92,
 	//528, 798,
 	//93, 
 	//147,
