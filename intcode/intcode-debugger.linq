@@ -45,8 +45,8 @@ void Main()
 	//	cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
 
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
-		WorkDir, "p1-example1-1.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
+		//WorkDir, "p1-example1-1.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);

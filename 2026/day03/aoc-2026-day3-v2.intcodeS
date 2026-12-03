@@ -1,5 +1,5 @@
 jf 0 &start
-@raw raw_output: 0	 use_dle: 1 trace_squares: 1  trace_tree_array:0
+@raw raw_output: 0	 use_dle: 1 trace_squares: 0  trace_tree_array:0
 @raw trace_considering: 0
 start: rbo &auto__end
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
@@ -163,7 +163,7 @@ loop_c0:
 add ta_read_ptr_1 1 ta_read_ptr_1
 
 # exclusive upper bound for c0
-@jgt c0 c0_ubound &next_r0
+@jge c0 c0_ubound &next_r0
 
 mul c0 -1 neg_tmp
 add map_width neg_tmp c0_space

@@ -1,5 +1,5 @@
 jf 0 &start
-@raw raw_output: 0	 use_dle: 1  trace_squares: 1
+@raw raw_output: 0	 use_dle: 1  trace_squares: 0
 start: rbo &auto__end
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
 # ^^ the compiler (technically, assembler) is extremely useful but at some point I might need to replace it with something
