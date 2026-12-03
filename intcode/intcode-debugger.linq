@@ -7,7 +7,7 @@
   <Namespace>System.Globalization</Namespace>
 </Query>
 
-const bool WRITE_EXECLOG = false;
+const bool WRITE_EXECLOG = true;
 const bool TRACE_INPUT = true;
 
 static string WorkDir;

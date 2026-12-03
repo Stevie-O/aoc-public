@@ -1,4 +1,15 @@
 @echo off
 REM build.cmd
 
-perl ..\..\intcode\compile.pl -m a.map aoc-2026-day3.intcodeS > a.intcode
+setlocal
+
+set SRC=aoc-2026-day3.intcodeS
+
+if "%1"=="" goto buildit
+
+set SRC=%1
+
+:buildit
+
+echo Building %SRC%
+perl ..\..\intcode\compile.pl -m a.map %SRC% > a.intcode
