@@ -1,5 +1,6 @@
 jf 0 &start
-@raw raw_output: 0	 use_dle: 1 trace_squares: 0  trace_tree_array:0
+@raw raw_output: 0	 use_dle: 1 trace_squares: 1  trace_tree_array:0
+@raw trace_considering: 0
 start: rbo &auto__end
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
 # ^^ the compiler (technically, assembler) is extremely useful but at some point I might need to replace it with something
@@ -136,118 +137,105 @@ rbo ta_size:0
 # Solve the puzzle
 #
 
+# this is going to focus on the "top-left corner", where:
+# - the starting point is at the topmost row
+# - if that is ambiguous (i.e. if the square's edges are grid-aligned), the starting point is the *leftmost* of the two
+
 add map_height -1 r0_ubound
 add map_width  -1 c0_ubound
 
+@cpy 0 r0
 
 loop_r0:
 
-@cpy 0 c0
+mul r0 ta_width ta_read_ptr_1
+add ta_read_ptr_1 ta_ptr ta_read_ptr_1
+
+mul r0 -1 neg_tmp
+add map_height neg_tmp r0_space
 
 loop_c0:
+#next_c0:
 
-mul r0 map_width ptr_accum
-add ptr_accum c0 ptr_accum
-add ptr_accum &map_start read_r0c0
+# read the next tree location
 
-# if there's no tree at (r0, c0) then that rules that out
-jf read_r0c0:map_start &next_c0
+@cpy ta_read_ptr_1:*0 c0
+add ta_read_ptr_1 1 ta_read_ptr_1
 
-# we're going to look all potential squares defind by @r0, @c0, @sw and @sh such that
+# exclusive upper bound for c0
+@jgt c0 c0_ubound &next_r0
+
+mul c0 -1 neg_tmp
+add map_width neg_tmp c0_space
+
+@cpy c0_space ~1
+@cpy r0_space ~2
+@call &min
+#@cpy ~1 sw_ubound
+add ~1 r0 r3_ubound
+
+# we're going to look all potential squares defined by @r0, @c0, @r3 and @c3 such that
 # 1. one of the vertices is at (r0, c0)
-# 2. the "top" (perfectly horizontal) or "top-right" edge has a length that is the hypotenuse of a
-#    right triangle with legs of size @sw (horizontal) and @sh (vertical)
+# 2. another vertex is at (r3, c3) with c3 <= c0 [note the direction!] and r3 > r0
 
 # these are the four coordinates of that square:
 # (r0, c0)
 # (r1, c1) = (r0+s_h, c0+s_w)
 # (r2, c2) = (r0+s_h+s_w, c0+s_w-s_h)
 # (r3, c3) = (r0+s_w, c0-s_h)
-#
-# for bounds checks, this presents the following limitations:
-# fixing sw first:
-#    c0+sw < map_width   => sw < map_width - c0 [c1]
-# or
-#    1 <= sw < map_width  - c0  [c1]
-#    1 <= sw < map_height - r0  [r3]
-#
-# with sw fixed:
-#    r0+sh+sw < map_height => sh < map_height - r0 - sw [because of r2]
-#                             sh < c0 + 1 [because of c3]
-#    min sh is 0
 
-# choose candidate 'sw' values
-# in order for the algorithm to work correctly we also need sw > 0.
+#    sw = r3 - r0
+#    sh = c0 - c3
+#
+# we're going to choose r3/sh first. 
+#   the minimum sh is 0.
+#   the exclusive upper bound for sh is (map_width - r0 - 1).
 
-mul c0 -1 neg_tmp
-add map_width neg_tmp c0_space
+add r0 1 r3
+loop_r3:
+#    sw = r3 - r0
 mul r0 -1 neg_tmp
-add map_height neg_tmp r0_space
+add r3 neg_tmp sw
 
-@cpy c0_space ~1
-@cpy r0_space ~2
-@call &min
-@cpy ~1 sw_ubound
+mul r3 ta_width ta_read_ptr_2
+add ta_read_ptr_2 ta_ptr ta_read_ptr_2
 
-# sw starts at 1
-# (if we start at 0, we'll double-count grid-aligned squares)
-@cpy 1 sw
+loop_c3:
+next_c3:
+@cpy ta_read_ptr_2:*0 c3
+add ta_read_ptr_2 1 ta_read_ptr_2
+# if c3 > c0, we have to go to the next line.
+# note that there's a sentinel value in each row that's greater than every column index, so this will
+# always trigger
+@callt trace_considering &print_considering
 
-loop_sw:
+@jgt c3 c0 &next_r3
 
-# ------
+#    sh = c0 - c3
+mul c3 -1 neg_tmp
+add c0 neg_tmp sh
 
-# now chose candidate 'sh' values
-
-#    r0+sh+sw < map_height => sh < map_height - r0 - sw [because of r2]
-#                             sh < c0 + 1 [because of c3]
-#    min sh is 0
-
-# one of the coordinates is (c0-sh), so sh < c0+1
-add c0 1 ~1
-# one of the coordinates is (r0+sh+sw), so sh < map_height - r0 - sw => r0_space - sw
-mul sw -1 neg_tmp
-add r0_space neg_tmp ~2
-@call &min
-@cpy ~1 sh_ubound
-
-# sh starts at 0
-@cpy 0 sh
-
-# ------------------
-
-loop_sh:
-
-# okay, compute and validate that the other three coordinates have trees
-# (r0, c0)
+# note that we are guaranteed that sw>0 and sh>=0
 # (r1, c1) = (r0+s_h, c0+s_w)
+# (r2, c2) = (r0+s_h+s_w, c0+s_w-s_h) = (r1+sw_w, c3+s_w)
 add r0 sh r1
+add r1 sw r2
+# r2 >= r1 always, so we only need to check r2 bounds
+@jge r2 map_height &next_c3
+# we've already restricted the search space: c1 and c2 will never be out of bounds
+# as long as r3 was chosen properly
 add c0 sw c1
+add c3 sw c2
 
 mul r1 map_width ptr_accum
 add c1 ptr_accum ptr_accum
 add ptr_accum &map_start read_r1c1
-jf read_r1c1:map_start &next_sh
-
-# (r2, c2) = (r0+s_h+s_w, c0+s_w-s_h)
-#          = (r1+s_w, c1-s_h)
-add r1 sw r2
-mul sh -1 neg_tmp
-add c1 neg_tmp c2
+jf read_r1c1:map_start &next_c3
 
 mul r2 map_width ptr_accum
 add c2 ptr_accum ptr_accum
 add ptr_accum &map_start read_r2c2
-jf read_r2c2:map_start &next_sh
-
-# (r3, c3) = (r0+s_w, c0-s_h)
-add r0 sw r3
-add c0 neg_tmp c3
-
-mul r3 map_width ptr_accum
-add c3 ptr_accum ptr_accum
-add ptr_accum &map_start read_r3c3
-jf read_r3c3:map_start &next_sh
+jf read_r2c2:map_start &next_c3
 
 # we have a winner!
 jf trace_squares &skip_debug_coordinate
@@ -266,23 +254,20 @@ jf trace_squares &skip_debug_coordinate
 skip_debug_coordinate:
 
 add part2_answer 1 part2_answer
-jt sh &next_sh
+jt sh &next_c3
 # it only counts for part 1 if sh is zero (which means, rather than a triangle, it's a square with side @sw
 add part1_answer 1 part1_answer
 
-next_sh:
-add sh 1 sh
-@jlt sh sh_ubound &loop_sh
+@jmp &loop_c3
 
-#next_sw:
-add sw 1 sw
-@jlt sw sw_ubound &loop_sw
+next_r3:
+add r3 1 r3
+@jlt r3 r3_ubound &loop_r3
 
-next_c0:
-add c0 1 c0
-@jlt c0 c0_ubound &loop_c0
 
-#next_r0:
+@jmp &loop_c0
+
+next_r0:
 add r0 1 r0
 @jlt r0 r0_ubound &loop_r0
 
@@ -690,6 +675,19 @@ add input_line 1 ~2
 add input_column 1 ~3
 @jmp &printf_error_and_die
 
+@fn 0 print_considering() global(r0,c0,r3,c3,sw,sh,printf,str_considering_fmt)
+
+@cpy &str_considering_fmt ~1
+@cpy r0 ~2
+@cpy c0 ~3
+@cpy r3 ~4
+@cpy c3 ~5
+@cpy sw ~6
+@cpy sh ~7
+@call &printf
+
+@endfn
+
 ###################################################################################
 # Strings
 
@@ -703,6 +701,7 @@ add input_column 1 ~3
 @str str_part1_answer_fmt: "Part 1: %d\n"
 @str str_part2_answer_fmt: "Part 2: %d\n"
 #@str str_attempt_to_pop_from_empty_heap: "heap1w_pop: heap is empty\n"
+@str str_considering_fmt: "Considering: (%d,%d) and (%d,%d) (sw=%d sh=%d)\n"
 
 ###################################################################################
 
@@ -710,7 +709,7 @@ add input_column 1 ~3
 @raw sw:0 sh:0 neg_tmp:0 c0_space:0 r0_space:0
 
 @raw r0_ubound:0 c0_ubound:0
-@raw sw_ubound:0 sh_ubound:0
+@raw r3_ubound:0
 
 @raw ptr_accum:0
 
