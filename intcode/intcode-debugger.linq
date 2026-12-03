@@ -7,14 +7,14 @@
   <Namespace>System.Globalization</Namespace>
 </Query>
 
-const bool WRITE_EXECLOG = true;
+const bool WRITE_EXECLOG = false;
 const bool TRACE_INPUT = true;
 
 static string WorkDir;
 void Main()
 {
 	Util.NewProcess = true;
-	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day02");
+	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day03");
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));
 	_memoryMap = File.ReadAllLines(Path.Combine(dir, "a.map"))
 		.Where(l => l.Trim().Length > 0 && !l.EndsWith("__auto__endfn")) // __auto__endfn almost always aliases with something else
@@ -45,8 +45,8 @@ void Main()
 	//	cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
 
 	var input_path = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day02.txt"
-		//WorkDir, "examples.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
+		//WorkDir, "p1-example1-1.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
@@ -67,7 +67,7 @@ void Main()
 				Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"intcode-execlog.txt"), false, new UTF8Encoding(false))
 				);
 		//Console.WriteLine("PART 1");
-		RunUntilHalt(cpu, instruction_limit: 10_000_000);
+		RunUntilHalt(cpu, instruction_limit: 0);
 		/*
 		Console.WriteLine("-----------------");
 		cpu = cpu.Patch((1, 1));
@@ -208,7 +208,8 @@ void PrintOutput(memval_t value)
 
 static HashSet<int> Breakpoints = new HashSet<int>()
 {
-	92,
+	//150,
+	//92,
 	//528, 798,
 	//93, 
 	//147,
