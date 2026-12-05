@@ -1,7 +1,7 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
 @raw enable_part1:1 enable_part2:0 debug_crscor:1 debug_xfrm:1 debug_terms:1
-@raw trace_ditsig_calls:0
+@raw trace_ditsig_calls:1
 @raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
@@ -1108,11 +1108,12 @@ rbo 1
 @cpy A ~2
 @cpy B ~3
 @cpy C ~4
-@cpy L ~5
-@cpy f1 ~6
-@cpy f2 ~7
-@cpy f3 ~8
-@cpy N ~9
+@cpy E ~5
+@cpy L ~6
+@cpy f1 ~7
+@cpy f2 ~8
+@cpy f3 ~9
+@cpy N ~10
 @call &printf
 
 rbo -1
