@@ -391,9 +391,9 @@ loop:
 @call &madd
 @cpy ~1 wp:*0
 
-add rp1 1 rp1
-add rp2 1 rp2
-add wp  1 wp
+add rp1  1 rp1
+add rp2 -1 rp2
+add wp   1 wp
 add counter -1 counter
 jt counter &loop
 
@@ -404,31 +404,30 @@ jt counter &loop
 # calc_bb()
 #
 
-@fn 0 calc_bb() local(b_tmp, counter) global(A,B,C,E,f1,f2,L,crscor,madd,LP)
+@fn 0 calc_bb() local(x, y, z, t1, t2, t3, counter) global(A,B,C,E,f1,f2,L,crscor,madd,LP,P,PM1,NP)
 
 @cpy f2    rp1
-add f2  LP rp2
-add rp2 -1 rp2
+@cpy E     rp2
 @cpy E     wp
 @cpy L counter
 
 loop:
-@cpy rp2:*0 ~1
-@cpy rp1:*0 b_tmp
-@cpy b_tmp  ~2
-@call &madd
-@cpy b_tmp  ~2
-@call &madd
-@cpy ~1 wp:*0
-
-add rp1 1 rp1
-add rp2 1 rp2
-add wp  1 wp
+@cpy rp2:*0   x
+mul rp1:*0 -2 y
+add x y z
+# ugh, this is such a mess
+lt z  0 t1
+lt z NP t2
+add t1 t2 t3
+mul t3 P t3
+add z t3 wp:*0
+add rp1  1 rp1
+add rp2  1 rp2
+add wp   1 wp
 add counter -1 counter
 jt counter &loop
 
 @endfn
-
 
 ###############################################################################
 #
