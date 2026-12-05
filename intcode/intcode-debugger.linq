@@ -209,6 +209,7 @@ void PrintOutput(memval_t value)
 static HashSet<int> Breakpoints = new HashSet<int>()
 {
 	867,
+	1419,
 	//150,
 	//92,
 	//528, 798,
@@ -218,6 +219,7 @@ static HashSet<int> Breakpoints = new HashSet<int>()
 
 static HashSet<int> MemoryBreakPoints = new HashSet<int>()
 {
+	3036,3037,3038,3039,
 	//2166,
 };
 
@@ -497,7 +499,7 @@ class IntcodeCpu
 		if (MemoryBreakPoints.Contains(dest))
 		{
 			ExecutionLogFile?.Flush();
-			Console.WriteLine("Write to memory address {0}", dest);
+			Console.WriteLine("Write {1} to memory address {0}", dest, value);
 			Util.Break();
 		}
 		var mem = Memory;
