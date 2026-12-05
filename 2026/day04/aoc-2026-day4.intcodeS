@@ -216,7 +216,7 @@ rbo work_heap_size_inv:0
 # _solve_barcode()
 #
 
-@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc)
+@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc)
 
 @cpy A ~1
 @cpy C ~2
@@ -230,6 +230,8 @@ rbo work_heap_size_inv:0
 @call &calc_ac
 
 # ------------------
+
+@call &clean_f1f2
 
 @cpy B ~1
 @cpy B ~2
@@ -246,6 +248,27 @@ rbo work_heap_size_inv:0
 
 @call &scan_e
 @cpy ~1 return0
+
+@endfn
+
+###############################################################################
+#
+#   clean_f1f2()
+#
+#       zero out dirty data in f1 and f2 before running an unpadded ditsig
+#
+
+@fn 0 clean_f1f2() global(memset, f1, f2, L, N_PAD, N)
+
+add f1 L ~1
+@cpy 0 ~2
+@cpy N_PAD ~3
+@call &memset
+
+add f2 L ~1
+@cpy 0 ~2
+@cpy N_PAD ~3
+@call &memset
 
 @endfn
 
@@ -519,7 +542,7 @@ jt counter &loop
 #
 # Also computes some other things :)
 
-@fn 0 compute_n() global(L, LP, N, NL2, L_MAX, RUIDX, report_excessive_length, R)
+@fn 0 compute_n() global(L, LP, N, NL2, L_MAX, RUIDX, report_excessive_length, R, N_PAD)
 
 @jgt L L_MAX &report_excessive_length
 add L L LP
@@ -538,6 +561,9 @@ add N   N N
 
 mul NL2 -1 RUIDX
 add RUIDX R RUIDX
+
+mul L -1 N_PAD
+add N N_PAD N_PAD
 
 @endfn
 
@@ -1192,10 +1218,13 @@ jf 0 ~0
 @raw p1_start: &heap_start  p1_len: 0  p1_size:0
 @raw p2_start: &heap_start  p2_len: 0
 
-@raw L:0 LP:0 N:0 NL2:0 RUIDX:0
+@raw L:0 LP:0 N:0 NL2:0 RUIDX:0 N_PAD:0
 # [A, B, C]: size=L  <- interleaved
 # E: size=L
 # f1, f2, f3: size=N
 @raw T_FS: 3 T_BS: -3  T_BS_ADJ:-2
 @raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
+
+@raw 0 0 0 0 0
+
 heap_start:
