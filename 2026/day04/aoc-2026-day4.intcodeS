@@ -67,16 +67,11 @@ rbo heap_size:0
 # Read puzzle input
 #
 
-# restricted case: the very first character must be '#' or '.'
-in in_ch
-@jmp &read_first_char
-
 read_barcode:
 
 in in_ch
 # treat anything less than '?' as a control character. it'll get rejected on the fallthrough.
 @jlt in_ch '?' &got_control
-read_first_char:
 add input_column 1 input_column
 jf strict_input_validation &got_symbol
 @jeq in_ch '?' &got_symbol
