@@ -1,6 +1,7 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
 @raw enable_part1:1 enable_part2:0 debug_crscor:1 debug_xfrm:1 debug_terms:1
+@raw trace_ditsig_calls:0
 @raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
@@ -524,14 +525,35 @@ add RUIDX R RUIDX
 #
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 
-@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul)
+@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, ns, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, printf, trace_ditsig_calls)
+
+jf trace_ditsig_calls &skip_trace
+@cpy &str_trace_fmt ~1
+@cpy NL2 ~2
+@cpy sig_ptr ~3
+@cpy sig_end ~4
+@cpy sig_str ~5
+@cpy RUPTR ~6
+@cpy out_ptr ~7
+@call &printf
+@jmp &skip_trace
+@str str_trace_fmt:"ditsig(NL2=%d, sig_ptr=%d, sig_end=%d, sig_str=%d, RUPTR=%d, out_ptr=%d)\n"
+skip_trace:
 
 @jge sig_ptr sig_end &auto__return
+lt sig_str 0 ns
 jt NL2 &nontrivial
+jt ns &trivial_ns
 
+@cpy sig_ptr sig_read_ptr
+trivial_copy:
 @cpy out_ptr out_write_ptr
-@cpy 0 out_write_ptr:*0
+@cpy sig_read_ptr:*0 out_write_ptr:*0
 @jmp &auto__return
+
+trivial_ns:
+add sig_end -1 sig_read_ptr
+@jmp &trivial_copy
 
 nontrivial:
 add NL2 -1 ~1
@@ -542,8 +564,7 @@ add RUPTR 1 ~5
 @cpy out_ptr ~6
 @call &ditsig
 
-lt 0 sig_str os
-mul os sig_str os
+mul ns sig_str os
 lt sig_str 0 oe
 mul oe sig_str oe
 
