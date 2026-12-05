@@ -175,21 +175,24 @@ hlt
 @cpy len L
 add B 1 A
 add A 1 C
-add C 1 E
 rbo 1
 @call &compute_n
+mul L T_FS scratch
+add B scratch:0 E
 mul N 3 work_heap_size
+add work_heap_size L work_heap_size
 rbo work_heap_size:0
 mul work_heap_size -1 work_heap_size_inv
+# add -1 to compensate for the 'rbo 1' we did above
 add work_heap_size_inv -1 work_heap_size_inv 
-mul L T_FS scratch
-add B scratch:0 f1
+add E  L f1
 add f1 N f2
 add f2 N f3
 # one last thing: there's probably trash left over in here
-@cpy f1 ~1
+@cpy E ~1
 @cpy 0 ~2
 mul N 3 ~3
+add ~3 L ~3
 @call &memset
 
 @callt debug_layout &print_layout
@@ -329,7 +332,7 @@ mul ans -1 return0
 # calc_ac()
 #
 
-@fn 0 calc_ac() local(counter) global(A,C,E,f1,f2,L,madd,LP)
+@fn 0 calc_ac() local(counter) global(E,f1,f2,L,madd,LP)
 
 @cpy f2    rp1
 add f2  LP rp2
@@ -1161,8 +1164,9 @@ jf 0 ~0
 @raw p2_start: &heap_start  p2_len: 0
 
 @raw L:0 LP:0 N:0 NL2:0 RUIDX:0
-# A, B, C, E: size=L
+# [A, B, C]: size=L  <- interleaved
+# E: size=L
 # f1, f2, f3: size=N
-@raw T_FS: 4 T_BS: -4
+@raw T_FS: 3 T_BS: -3
 @raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
 heap_start:
