@@ -452,7 +452,7 @@ add &ru_n RUIDX ~5
 # ---
 
 @cpy f2 ~1
-add RUIDX dyads dyad_read_ptr
+add NL2 &dyads dyad_read_ptr
 @cpy dyad_read_ptr:*0 ~2
 @call &rescale
 
