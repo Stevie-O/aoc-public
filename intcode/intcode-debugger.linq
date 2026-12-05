@@ -9,6 +9,8 @@
 
 const bool WRITE_EXECLOG = true;
 const bool TRACE_INPUT = true;
+const bool TRACE_OUTPUT_INSCOUNT = true;
+// output DLE values as literal strings rather than dumping them
 bool OutputLiterals = true;
 
 static string WorkDir;
@@ -209,7 +211,11 @@ void PrintOutput(memval_t value)
 		else value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
 		return;
 	}
-	if (value == '\n') OutputTextWriter.WriteLine();
+	if (value == '\n')
+	{
+		if (TRACE_OUTPUT_INSCOUNT) OutputTextWriter.WriteLine(" %% {0}", ExecutionLogFile?.Rdtsc);
+		else OutputTextWriter.WriteLine();
+	}
 	else if (value == DLE) { dle_received = true; }
 	else if (value < 0x20 || value >= 0x7F)
 	{
@@ -242,6 +248,12 @@ IntcodeCpu RunUntilHalt(IntcodeCpu cpu, bool print_exectime_info = true, int ins
 		if (!_instructionHitCount.TryGetValue(cpu.Pc, out var holder))
 			holder = _instructionHitCount[cpu.Pc] = new();
 		holder.Value++;
+
+		if (ExecutionLogFile?.Rdtsc >= (66688))
+		{
+			ExecutionLogFile?.Flush();
+			;
+		}
 
 		if (Breakpoints.Contains(cpu.Pc))
 		{

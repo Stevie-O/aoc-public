@@ -216,7 +216,7 @@ rbo work_heap_size_inv:0
 # _solve_barcode()
 #
 
-@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc)
+@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc, print_e)
 
 @cpy A ~1
 @cpy C ~2
@@ -246,8 +246,26 @@ rbo work_heap_size_inv:0
 
 # ------------------
 
+    @callt debug_crscor &print_e
+
 @call &scan_e
 @cpy ~1 return0
+
+@endfn
+
+###############################################################################
+#
+#   print_e()
+#
+
+@fn 0 print_e() global(E, L, label_e, print_vector)
+
+@cpy &label_e ~1
+add E L ~2
+add ~2 -1 ~2
+@cpy L ~3
+@cpy -1 ~4
+@call &print_vector
 
 @endfn
 
@@ -274,7 +292,7 @@ add L N_PAD ~3
 
 ###############################################################################
 
-@fn 0 _trace_xfrm(label, buf) global(N, debug_crscor,print_vector)
+@fn 0 _trace_xfrm(label, buf) global(N, debug_crscor, print_vector)
 
 @cpy label ~1
 @cpy buf ~2
@@ -1184,6 +1202,7 @@ jf 0 ~0
 
 @str label_axcp: "AxC'"
 @str label_bxbp: "BxB'"
+@str label_e: "E"
 
 @str label_specdens: "specdens"
 @str label_ixfrm_interim: "ixfrm(int)"
