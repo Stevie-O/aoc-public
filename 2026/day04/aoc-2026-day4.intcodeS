@@ -390,7 +390,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -410,7 +410,8 @@ add &powers_of_2 RUIDX ~5
 @cpy NL2 ~1
 @cpy sig2 ~2
 mul L T_FS scratch
-add sig1 scratch ~3
+add scratch T_BS_ADJ scratch
+add sig2 scratch ~3
 @cpy T_BS ~4
 add &powers_of_2 RUIDX ~5
 @cpy f2 ~6
@@ -528,7 +529,7 @@ add RUIDX R RUIDX
 #
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 
-@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, ns, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, printf, trace_ditsig_calls)
+@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, ns, ps, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, printf, trace_ditsig_calls)
 
 jf trace_ditsig_calls &skip_trace
 @cpy &str_trace_fmt ~1
@@ -545,6 +546,7 @@ skip_trace:
 
 @jge sig_ptr sig_end &auto__return
 lt sig_str 0 ns
+lt 0 sig_str ps
 jt NL2 &nontrivial
 jt ns &trivial_ns
 
@@ -567,9 +569,8 @@ add RUPTR 1 ~5
 @cpy out_ptr ~6
 @call &ditsig
 
-mul ns sig_str os
-lt sig_str 0 oe
-mul oe sig_str oe
+mul ps sig_str os
+mul ns sig_str oe
 
 add NL2 -1 ~1
 add os sig_ptr ~2
@@ -593,7 +594,7 @@ add out_ptr halfN k0_o_read_ptr
 @cpy k0_o_read_ptr:*0 ~1
 @call &maddsub
 @cpy ~1 k0_e_write_ptr:*0
-@cpy ~1 k0_o_write_ptr:*0
+@cpy ~2 k0_o_write_ptr:*0
 
 @jeq halfN 1 &auto__return
 
@@ -650,10 +651,9 @@ add a b acc1
 lt PM1 acc1 w1
 mul w1 NP w1
 mul b -1 b
-add b P b
 add a b acc2
-lt PM1 acc2 w2
-mul w2 NP w2
+lt acc2 0 w2
+mul w2 P w2
 add acc1 w1 return0
 add acc2 w2 return1
 
@@ -1168,6 +1168,6 @@ jf 0 ~0
 # [A, B, C]: size=L  <- interleaved
 # E: size=L
 # f1, f2, f3: size=N
-@raw T_FS: 3 T_BS: -3
+@raw T_FS: 3 T_BS: -3  T_BS_ADJ:-2
 @raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
 heap_start:

@@ -46,7 +46,7 @@ void Main()
 
 	var input_path = Path.Combine(
 		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
-		WorkDir, "example1a.txt"
+		WorkDir, "example-Qr.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
@@ -208,6 +208,7 @@ void PrintOutput(memval_t value)
 
 static HashSet<int> Breakpoints = new HashSet<int>()
 {
+	867,
 	//150,
 	//92,
 	//528, 798,
