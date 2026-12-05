@@ -12,4 +12,4 @@ set SRC=%1
 :buildit
 
 echo Building %SRC%
-perl ..\..\intcode\compile.pl -m a.map %SRC% > a.intcode
+perl ..\..\intcode\compile.pl %SRC%

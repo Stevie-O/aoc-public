@@ -5,11 +5,33 @@ use v5.20;
 
 use Getopt::Long;
 
+# compile.pl [-o=BASE|-] [-trace] [-labels] [-randomize] [-mapfile=PATH] [-srcmap=PATH] source.intcodeS
+#
+#   -o=BASE:    if BASE is '-', writes to stdout and preserves old behavior
+#               If not specified as "-o=-", defaults to BASE='a'
+#               Writes the compiled code to (BASE).intcode
+#               Writes the mapfile to (BASE).map
+#               Writes the srcmap to (BASE).srcmap
+#   -trace: print the code after macro expantions
+#   -randomize:  @cpy randomly maps to "add x 0" and "mul y 1", and @jmp randomly uses jf 0 or jt 1
+#                useful for puzzle inputs.  a huge pain when writing actual code
+#   -mapfile=PATH:   Overrides the default mapfile path
+#   -srcmap=PATH:    Overrides the default srcmap path
+
 my %opt;
-die unless GetOptions(\%opt, 'trace', 'labels', 'randomize', 'mapfile=s');
+my $out_path;
+die unless GetOptions(\%opt, 'o=s', 'trace', 'labels', 'randomize', 'mapfile=s');
+
+unless (defined $opt{o}) { $opt{o} = 'a'; }
+if ($opt{o} ne '-') {
+    my $base = $opt{o};
+    $out_path = $base . '.intcode';
+    unless (defined $opt{mapfile}) { $opt{mapfile} = $base . '.map'; }
+    unless (defined $opt{srcmap}) { $opt{srcmap} = $base . '.srcmap'; }
+}
 
 my $asm = do { local $/; <> };
-my ($bytecode, $label_addr) = compile($asm,\%opt);
+my ($bytecode, $label_addr, $linemap) = compile($asm,\%opt);
 if ($opt{trace}) {
   warn "\n";
 }
@@ -19,13 +41,33 @@ if ($opt{labels} || defined $opt{mapfile}) {
   else { open($mapfile, '>', $opt{mapfile}) or die "can't write to $opt{mapfile}: $!"; }
   print $mapfile "$label_addr->{$_}\t$_\n" for sort { $label_addr->{$a} <=> $label_addr->{$b} || $a cmp $b } keys %$label_addr;
   print $mapfile "\n";
+  if (defined $mapfile) { warn "Wrote $opt{mapfile}\n"; }
 }
-print join(",", @$bytecode)."\n";
+
+if (defined $opt{srcmap}) {
+  my $mapfile;
+  open($mapfile, '>', $opt{srcmap}) or die "can't write to $opt{srcmap}: $!";
+  print $mapfile map "$_\n", @$linemap;
+  warn "Wrote $opt{srcmap}\n";
+}
+
+
+my $out_file;
+if (defined $out_path) {
+    open($out_file, '>', $out_path) or die "Can't write to $out_path: $!"; 
+} else {
+    $out_file = *STDOUT;
+}
+
+print $out_file join(",", @$bytecode)."\n";
+
+if (defined $out_path) { print "Wrote $out_path\n"; }
 
 sub flipcoin() { !($opt{randomize}) || rand()<.5 }
 
 sub compile {
   my ($asm, $opt) = @_;
+  my @source_line_numbers;
 
   $opt ||= {};
 
@@ -429,6 +471,7 @@ sub compile {
     die "instruction $in_vals[0]} produced wrong number of out vals in line: $line" if $linemode ne 'raw' && @in_vals && $instr{$in_vals[0]} && @out_vals != $instr{$in_vals[0]}{args}+1;
 
     push @compiled, @out_vals;
+    push @source_line_numbers, (($.) x @out_vals);
   }
 
   $label_addr{auto__end} = scalar @compiled;
@@ -452,5 +495,5 @@ sub compile {
 
   die if grep {$_ eq 'LABEL'} @compiled;
 
-  return (\@compiled, \%label_addr);
+  return (\@compiled, \%label_addr, \@source_line_numbers);
 }

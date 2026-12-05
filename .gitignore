@@ -4,5 +4,6 @@ intcode-execlog.txt
 output.txt
 
 *.map
+*.srcmap
 
 2024/day22/pattern_mem.txt

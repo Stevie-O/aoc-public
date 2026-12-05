@@ -25,6 +25,15 @@ void Main()
 			return (addr: int.Parse(m.Groups[1].Value), name: m.Groups[2].Value);
 		})
 		.ToArray();
+	var srcmap_path = Path.Combine(dir, "a.srcmap");
+	if (File.Exists(srcmap_path))
+	{
+		_addr2SourceLine = File.ReadAllLines(srcmap_path);
+	}
+	else
+	{
+		_addr2SourceLine = new string[0];
+	}
 	_addr2Name = _memoryMap.Where(x => x.address >= 0)
 		.GroupBy(x => x.address)
 		.ToDictionary(x => x.Key, x => x.First().name);
@@ -131,6 +140,7 @@ static IComparer<(int address, string name)> AddressComparer = DelegateComparer.
 
 static (int address, string name)[] _memoryMap;
 static Dictionary<int, string> _addr2Name;
+static string[] _addr2SourceLine;
 
 static string DescribeAddress(int address, int rb)
 {
@@ -208,19 +218,12 @@ void PrintOutput(memval_t value)
 
 static HashSet<int> Breakpoints = new HashSet<int>()
 {
-	867,
-	1419,
-	//150,
-	//92,
-	//528, 798,
-	//93, 
-	//147,
+	//867, 	1419,
 };
 
 static HashSet<int> MemoryBreakPoints = new HashSet<int>()
 {
-	3036,3037,3038,3039,
-	//2166,
+	//3036,3037,3038,3039,
 };
 
 class Indirect<T> { public T Value; }
@@ -637,6 +640,16 @@ class IntcodeCpu
 	{
 		var sb = new StringBuilder();
 		sb.Append('[').Append(Pc.ToString("00000")).Append("] ");
+
+		if (Pc < _addr2SourceLine.Length)
+		{
+			sb.Append('(').Append(_addr2SourceLine[Pc].PadLeft(4)).Append(") ");
+		}
+		else
+		{
+			sb.Append("(????) ");
+		}
+		
 		if (!OpDecodeData.TryGetValue(ins, out var opInfo))
 		{
 			sb.Append("(ERROR: INVALID OPCODE ").Append(ins).Append(")");
