@@ -431,7 +431,7 @@ add &powers_of_2 RUIDX ~5
 @call &specdens
 
 @cpy &label_specdens ~1
-@cpy f1 ~1
+@cpy f1 ~2
 @callt debug_xfrm &_trace_xfrm
 
 # ---
