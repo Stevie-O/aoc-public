@@ -258,16 +258,16 @@ rbo work_heap_size_inv:0
 #       zero out dirty data in f1 and f2 before running an unpadded ditsig
 #
 
-@fn 0 clean_f1f2() global(memset, f1, f2, L, N_PAD, N)
+@fn 0 clean_f1f2() global(memset, f1, f2, L, N_PAD)
 
-add f1 L ~1
+add f1 0 ~1
 @cpy 0 ~2
-@cpy N_PAD ~3
+add L N_PAD ~3
 @call &memset
 
-add f2 L ~1
+add f2 0 ~1
 @cpy 0 ~2
-@cpy N_PAD ~3
+add L N_PAD ~3
 @call &memset
 
 @endfn
