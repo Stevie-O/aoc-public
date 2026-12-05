@@ -393,7 +393,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -401,7 +401,7 @@ jt counter &loop
 mul L T_FS scratch
 add sig1 scratch ~3
 @cpy T_FS ~4
-add &powers_of_2 RUIDX ~5
+add &ru_p RUIDX ~5
 @cpy f1 ~6
 @call &ditsig
 
@@ -416,7 +416,7 @@ mul L T_FS scratch
 add scratch T_BS_ADJ scratch
 add sig2 scratch ~3
 @cpy T_BS ~4
-add &powers_of_2 RUIDX ~5
+add &ru_p RUIDX ~5
 @cpy f2 ~6
 @call &ditsig
 
@@ -441,7 +441,7 @@ add &powers_of_2 RUIDX ~5
 @cpy f1  ~2
 @cpy N   ~3
 @cpy 1   ~4
-add &dyads RUIDX ~5
+add &ru_n RUIDX ~5
 @cpy f2 ~6
 @call &ditsig
 
@@ -452,8 +452,8 @@ add &dyads RUIDX ~5
 # ---
 
 @cpy f2 ~1
-@cpy RUIDX ru_read_ptr
-@cpy ru_read_ptr:*0 ~2
+add RUIDX dyads dyad_read_ptr
+@cpy dyad_read_ptr:*0 ~2
 @call &rescale
 
 @cpy &label_ixfrm ~1
@@ -619,6 +619,10 @@ add out_ptr halfN k0_o_read_ptr
 @cpy w1 w
 @cpy 1 k
 
+# the thing I need most out of the compiler is an easy way to throw **strings** into the middle of the code
+out 16
+out w
+
 loop_k:
 add out_ptr     k     i1_read_ptr
 add i1_read_ptr halfN i2_read_ptr
@@ -639,6 +643,8 @@ add k 1 k
 @cpy w1 ~2
 @call &mmul
 @cpy ~1 w
+out 16
+out w
 @jmp &loop_k
 
 @endfn
@@ -1174,13 +1180,15 @@ jf 0 ~0
 
 @reference I
 # that's right, folks: P≠NP
-@raw P: 167772161 NP: -167772161 PM1: 167772160 I: 83886081 R: 24 L_MAX: 8388608
+@raw P: 167772161 NP: -167772161 PM1: 167772160 I: 83886081 R: 25 L_MAX: 8388608
 # python -c "print(' '.join(2**x for x in range(24+1)))"
 # no, it had to be
 # python -c "print(' '.join(str(2**x) for x in range(24+1)))"
 @raw powers_of_2: 1 2 4 8 16 32 64 128 256 512 1024 2048 4096 8192 16384 32768 65536 131072 262144 524288 1048576 2097152 4194304 8388608 16777216
 # not to be confused with dryads
-@raw dyads:       1 83886081 125829121 146800641 157286401 162529281 165150721 166461441 167116801 167444481 167608321 167690241 167731201 167751681 167761921 167767041 167769601 167770881 167771521 167771841 167772001 167772081 167772121 167772141 167772151
+@raw dyads: 1 83886081 125829121 146800641 157286401 162529281 165150721 166461441 167116801 167444481 167608321 167690241 167731201 167751681 167761921 167767041 167769601 167770881 167771521 167771841 167772001 167772081 167772121 167772141 167772151
+@raw ru_p:  1 2 4 16 256 65536 100663271 40265974 8214125 93931382 131872124 2027927 56706897 102469870 42312541 37665517 46675951 81947549 101571374 145321691 128334446 35921276 30406922 102522193 167772160
+@raw ru_n:  1 83886081 125829121 157286401 167116801 167769601 6553600 167516161 104857210 18502668 65584547 40034708 58963964 15076017 141140598 114411569 166203880 133186862 44335114 136788774 110675021 26998229 96278553 65249968 167772160
 @raw p1_start: &heap_start  p1_len: 0  p1_size:0
 @raw p2_start: &heap_start  p2_len: 0
 
