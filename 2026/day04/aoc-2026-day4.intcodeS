@@ -1,7 +1,9 @@
+# TODO: optimize specdens
+
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
 @raw enable_part1:1 enable_part2:0 debug_crscor:1 debug_xfrm:1 debug_terms:1
-@raw trace_ditsig_calls:1
+@raw trace_ditsig_calls:1  use_mask_specdens:0
 @raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
@@ -12,6 +14,7 @@ rbo heap_size:0
 
 # suppress compiler errors
 @reference assertion_failed assertion_failed_line print_error_and_die
+@reference use_mask_specdens
 
 ####################################################
 #
@@ -390,7 +393,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -427,6 +430,10 @@ add &powers_of_2 RUIDX ~5
 @cpy f2 ~2
 @call &specdens
 
+@cpy &label_specdens ~1
+@cpy f1 ~1
+@callt debug_xfrm &_trace_xfrm
+
 # ---
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
@@ -438,6 +445,10 @@ add &dyads RUIDX ~5
 @cpy f2 ~6
 @call &ditsig
 
+
+@cpy &label_ixfrm_interim ~1
+@callt debug_xfrm &_trace_barcode
+
 # ---
 
 @cpy f2 ~1
@@ -445,12 +456,16 @@ add &dyads RUIDX ~5
 @cpy ru_read_ptr:*0 ~2
 @call &rescale
 
+@cpy &label_ixfrm ~1
+@callt debug_xfrm &_trace_barcode
+
 @endfn
 
 ###############################################################################
 #
 # specdens(spec1, spec2)
 #
+# NOTE: mutates spec1 in-place
 
 @fn 0 specdens(spec1, spec2) local(counter) global(N, mmul)
 
@@ -477,6 +492,7 @@ jt counter &loop
 #
 # rescale(sig, scalar)
 #
+# NOTE: mutates sig in-place
 
 @fn 0 rescale(sig, scalar) local(counter) global(N, mmul)
 
@@ -1136,6 +1152,10 @@ jf 0 ~0
 
 @str label_axcp: "AxC'"
 @str label_bxbp: "BxB'"
+
+@str label_specdens: "specdens"
+@str label_ixfrm_interim: "ixfrm(int)"
+@str label_ixfrm: "ixfrm"
 
 @str str_error: "Error: "
 @str str_impossible_fmt: "An impossible situation happened: L(%d) is not a valid solution (line %d)\n"
