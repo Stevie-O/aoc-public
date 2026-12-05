@@ -439,7 +439,7 @@ add &ru_p RUIDX ~5
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
 @cpy f1  ~2
-@cpy N   ~3
+add f1 N  ~3
 @cpy 1   ~4
 add &ru_n RUIDX ~5
 @cpy f2 ~6
