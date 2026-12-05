@@ -9,6 +9,7 @@
 
 const bool WRITE_EXECLOG = true;
 const bool TRACE_INPUT = true;
+bool OutputLiterals = true;
 
 static string WorkDir;
 void Main()
@@ -63,6 +64,9 @@ void Main()
 
 	//DebugDay22PatternMemory(cpu, day22_prices);
 	//return;
+	
+	// printf takes AGES
+	cpu =cpu.Patch((4, 1));
 
 	cpu = cpu.WithIO(new IntcodeInput(puzzle_input),
 		PrintOutput
@@ -193,7 +197,6 @@ class ExecutionLogFileWriter : IDisposable
 }
 
 TextWriter OutputTextWriter = Console.Out;
-bool OutputLiterals = false;
 
 bool dle_received = false;
 const byte DLE = 16;
