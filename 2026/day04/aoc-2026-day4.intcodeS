@@ -1,7 +1,7 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
-@raw enable_part1:1 enable_part2:1 debug_crscor:1 debug_xfrm:1
-@raw debug_layout:1
+@raw enable_part1:1 enable_part2:1 debug_crscor:1 debug_xfrm:1 debug_terms:1
+@raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
@@ -60,7 +60,8 @@ rbo heap_size:0
 #      If you set both of these to 0, the program will parse and validate the input, then terminate without otherwise processing it.
 #[10]: debug_crscor: Default 0.     If 1, output some extra debugging data
 #[11]: debug_xfrm:   Default 0.     If 1, output some extra debugging data
-#[12]: debug_layout: Default 0.     If 1, output info on memory layout
+#[12]: debug_terms:  Default 0.     If 1, output some extra debugging data
+#[13]: debug_layout: Default 0.     If 1, output info on memory layout
 #############################################################################
 #
 # Read puzzle input
@@ -107,7 +108,7 @@ jf input_column &compute_part2
 got_nl:
 @cpy input_column p1_len
 add p2_len p1_len p2_len
-mul p1_len 4 p1_size
+mul p1_len T_FS p1_size
 add heap_size p1_size heap_size 
 # increment the line number and reset the input column to 0
 add input_line 1 input_line
@@ -119,7 +120,7 @@ add in_ch -'?' ~0
 mul ~0 ~0 ~1
 lt 0 ~1 ~2
 @cpy 0 ~3
-rbo 4
+rbo T_FS
 @jmp &read_barcode
 
 #############################################################################
@@ -171,7 +172,7 @@ hlt
 # solve_barcode(data, len)
 #
 
-@fn 1 solve_barcode(ptr, len) global(A,B,C,E,f1,f2,f3,L,N,NL2,compute_n,memset,_solve_barcode, debug_layout, print_layout)
+@fn 1 solve_barcode(ptr, len) global(A,B,C,E,f1,f2,f3,L,N,NL2,T_FS,compute_n,memset,_solve_barcode, debug_layout, print_layout, debug_terms, print_terms)
 
 # start by getting the environment set up properly
 @cpy ptr B
@@ -185,7 +186,7 @@ mul N 3 work_heap_size
 rbo work_heap_size:0
 mul work_heap_size -1 work_heap_size_inv
 add work_heap_size_inv -1 work_heap_size_inv 
-mul L 4 scratch
+mul L T_FS scratch
 add B scratch:0 f1
 add f1 N f2
 add f2 N f3
@@ -196,6 +197,7 @@ mul N 3 ~3
 @call &memset
 
 @callt debug_layout &print_layout
+@callt debug_terms  &print_terms
 
 # okay, now we're ready to cook.
 @call &_solve_barcode
@@ -261,6 +263,29 @@ _trace_barcode:
 @cpy f2 ~2
 @jmp &_trace_xfrm
 
+###############################################################################
+
+@fn 0 print_terms() global(label_a, label_b, label_c, A, B, C, L, T_FS, print_vector)
+
+@cpy &label_a ~1
+@cpy A ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@cpy &label_b ~1
+@cpy B ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@cpy &label_c ~1
+@cpy C ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@endfn
 
 ###############################################################################
 #
@@ -366,14 +391,14 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS,powers_of_2,dyads,mmul,specdens,ditsig,rescale, debug_xfrm, _trace_xfrm)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
 @cpy sig1 ~2
-mul L 5 scratch
+mul L T_FS scratch
 add sig1 scratch ~3
-@cpy 5 ~4
+@cpy T_FS ~4
 add &powers_of_2 RUIDX ~5
 @cpy f1 ~6
 @call &ditsig
@@ -385,9 +410,9 @@ add &powers_of_2 RUIDX ~5
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
 @cpy sig2 ~2
-mul L 5 scratch
+mul L T_FS scratch
 add sig1 scratch ~3
-@cpy -5 ~4
+@cpy T_BS ~4
 add &powers_of_2 RUIDX ~5
 @cpy f2 ~6
 @call &ditsig
@@ -395,7 +420,6 @@ add &powers_of_2 RUIDX ~5
 @cpy label2 ~1
 @cpy f2 ~2
 @callt debug_xfrm &_trace_xfrm
-
 
 # ---
 
@@ -1071,6 +1095,10 @@ jf 0 ~0
 ###################################################################################
 # Strings
 
+@str label_a: "A"
+@str label_b: "B"
+@str label_c: "C"
+
 @str label_fa: "F(A)"
 @str label_fb: "F(B)"
 #@str label_fc: "F(C)"
@@ -1110,5 +1138,6 @@ jf 0 ~0
 @raw L:0 LP:0 N:0 NL2:0 RUIDX:0
 # A, B, C, E: size=L
 # f1, f2, f3: size=N
+@raw T_FS: 4 T_BS: -4
 @raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
 heap_start:
