@@ -229,6 +229,8 @@ rbo work_heap_size_inv:0
 
 @call &calc_ac
 
+    @callt debug_crscor &print_e
+
 # ------------------
 
 @call &clean_f1f2
@@ -258,11 +260,10 @@ rbo work_heap_size_inv:0
 #   print_e()
 #
 
-@fn 0 print_e() global(E, L, label_e, print_vector)
+@fn 0 print_e() global(E, L, LM1, label_e, print_vector)
 
 @cpy &label_e ~1
-add E L ~2
-add ~2 -1 ~2
+add E LM1 ~2
 @cpy L ~3
 @cpy -1 ~4
 @call &print_vector
@@ -276,16 +277,16 @@ add ~2 -1 ~2
 #       zero out dirty data in f1 and f2 before running an unpadded ditsig
 #
 
-@fn 0 clean_f1f2() global(memset, f1, f2, L, N_PAD)
+@fn 0 clean_f1f2() global(memset, f1, f2, N)
 
 add f1 0 ~1
 @cpy 0 ~2
-add L N_PAD ~3
+add 0 N ~3
 @call &memset
 
 add f2 0 ~1
 @cpy 0 ~2
-add L N_PAD ~3
+add 0 N ~3
 @call &memset
 
 @endfn
@@ -560,11 +561,11 @@ jt counter &loop
 #
 # Also computes some other things :)
 
-@fn 0 compute_n() global(L, LP, N, NL2, L_MAX, RUIDX, report_excessive_length, R, N_PAD)
+@fn 0 compute_n() global(L, LM1, LP, N, NL2, L_MAX, RUIDX, report_excessive_length, R)
 
 @jgt L L_MAX &report_excessive_length
-add L L LP
-add LP -1 LP
+add L -1 LM1
+add L LM1 LP
 # this will do a bit of extra work if some fool passes in length 1
 # that doesn't happen in my puzzle input, and it's trivial, so I'm going to assume it's not used
 @cpy 0 NL2
@@ -579,9 +580,6 @@ add N   N N
 
 mul NL2 -1 RUIDX
 add RUIDX R RUIDX
-
-mul L -1 N_PAD
-add N N_PAD N_PAD
 
 @endfn
 
@@ -1237,7 +1235,7 @@ jf 0 ~0
 @raw p1_start: &heap_start  p1_len: 0  p1_size:0
 @raw p2_start: &heap_start  p2_len: 0
 
-@raw L:0 LP:0 N:0 NL2:0 RUIDX:0 N_PAD:0
+@raw L:0 LM1:-1 LP:0 N:0 NL2:0 RUIDX:0
 # [A, B, C]: size=L  <- interleaved
 # E: size=L
 # f1, f2, f3: size=N
