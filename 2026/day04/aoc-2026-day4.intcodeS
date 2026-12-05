@@ -1,6 +1,6 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
-@raw enable_part1:1 enable_part2:1
+@raw enable_part1:1 enable_part2:1   debug_crscor:1
 start: rbo &auto__end
 rbo heap_size:0
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
@@ -57,6 +57,7 @@ rbo heap_size:0
 # [8]: enable_part1: Default 1.     If 1, computes and prints the answer for part 1.
 # [9]: enable_part2: Default 1.     If 1, computes and prints the answer for part 2.
 #      If you set both of these to 0, the program will parse and validate the input, then terminate without otherwise processing it.
+#[10]: debug_crscor: Default 0.     If 1, adds debugging output.
 #############################################################################
 #
 # Read puzzle input
@@ -181,8 +182,8 @@ mul N 3 work_heap_size
 rbo work_heap_size:0
 mul work_heap_size -1 work_heap_size_inv
 add work_heap_size_inv -1 work_heap_size_inv 
-mul len 4 scratch
-add ptr scratch:0 f1
+mul L 4 scratch
+add B scratch:0 f1
 add f1 N f2
 add f2 N f3
 # one last thing: there's probably trash left over in here
