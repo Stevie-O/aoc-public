@@ -1,6 +1,6 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
-@raw enable_part1:1 enable_part2:1 debug_crscor:1 debug_xfrm:1 debug_terms:1
+@raw enable_part1:1 enable_part2:0 debug_crscor:1 debug_xfrm:1 debug_terms:1
 @raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
@@ -1077,7 +1077,15 @@ out '\n'
 
 print_layout:
 rbo 1
-@cpy &memlayout_fmt ~1
+@cpy &memlayout_fmt1 ~1
+@cpy p1_start ~2
+@cpy p1_len ~3
+@cpy p1_size ~4
+@cpy p2_start ~5
+@cpy p2_len ~6
+@call &printf
+
+@cpy &memlayout_fmt2 ~1
 @cpy A ~2
 @cpy B ~3
 @cpy C ~4
@@ -1090,7 +1098,8 @@ rbo 1
 
 rbo -1
 jf 0 ~0
-@str memlayout_fmt: "==============\nMemory layout:\n\nA=%d B=%d C=%d E=%d L=%d\nf1=%d f2=%d f3=%d N=%d\n==============\n"
+@str memlayout_fmt1: "==============\nMemory layout:\n\np1_start=%d p1_len=%d p1_size=%d\n"
+@str memlayout_fmt2: "A=%d B=%d C=%d E=%d L=%d\nf1=%d f2=%d f3=%d N=%d\n==============\n"
 
 ###################################################################################
 # Strings
