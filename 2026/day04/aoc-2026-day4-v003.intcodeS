@@ -27,7 +27,8 @@ mul enable_part1 print_interim_answers print_interim_answers
 #
 # The lack of implicit modulo (e.g. integer wraparound) and bitmasking operations present
 # a real challenge here.  There's no Barrett reduction, no easy division by 2, nothing.
-# Usually I prefer to write solutions but
+# Usually I prefer to write solutions that can handle even more than the real puzzle inputs,
+# but this is creaky.
 #
 # Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
 #
@@ -55,7 +56,7 @@ mul enable_part1 print_interim_answers print_interim_answers
 
 ##########################
 #
-# EXECUTION OPTIONS BLOCK - Memory addresses 1, 4-5
+# EXECUTION OPTIONS BLOCK - Memory addresses 4-13
 #
 # [4]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
 # [5]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
@@ -196,7 +197,7 @@ hlt
 # solve_barcode(data, len)
 #
 
-@fn 1 solve_barcode(ptr, len) global(A,B,C,E,f1,f2,f3,L,N,NL2,T_FS,compute_n,memset,_solve_barcode, debug_layout, print_layout, debug_terms, print_terms)
+@fn 1 solve_barcode(ptr, len) global(A,B,C,E,f1,f2,L,N,NL2,T_FS,compute_n,memset,_solve_barcode, debug_layout, print_layout, debug_terms, print_terms)
 
 # start by getting the environment set up properly
 @cpy ptr B
@@ -209,7 +210,7 @@ mul L T_FS scratch
 # skip over the stack entries this routine is using
 add scratch &auto__stack_size scratch
 add B scratch:0 E
-mul N 3 work_heap_size
+mul N 2 work_heap_size
 add work_heap_size L work_heap_size
 rbo work_heap_size:0
 mul work_heap_size -1 work_heap_size_inv
@@ -217,11 +218,10 @@ mul work_heap_size -1 work_heap_size_inv
 add work_heap_size_inv -1 work_heap_size_inv 
 add E  L f1
 add f1 N f2
-add f2 N f3
 # one last thing: there's probably trash left over in here
 @cpy E ~1
 @cpy 0 ~2
-mul N 3 ~3
+mul N 2 ~3
 add ~3 L ~3
 @call &memset
 
@@ -464,7 +464,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -831,21 +831,6 @@ add acc w return0
 
 #############################################################################
 #
-# mdiv2(n)
-#
-
-# @fn 1 mdiv2(n) local(acc) global(P, I, divrem_positive)
-
-# @cpy n ~1
-# @cpy 2 ~2
-# @call &divrem_positive
-# mul ~2 I acc
-# add ~1 acc return0
-
-# @endfn
-
-#############################################################################
-#
 # print_interim_answer(n)
 #
 #  prints the answer for the most recent barcode (part 1 only)
@@ -888,76 +873,6 @@ jt count &loop
 skip:
 
 @endfn
-
-############################################################################################
-# math.lib
-# version 20251205-0001
-
-@reference divrem_positive
-###############################################################################
-#
-# divrem_positive(a, b)
-#
-# PRECONDITION: b > 1
-#
-# (b=1 is also valid, but that will just spend a lot of unnecessary time to return (a, 0))
-#
-# Upon return:
-#       ~1 is q
-#		~2 is r
-#
-# where
-#	q is the smallest nonnegative integer such that a = qb + r
-#
-# if a >= 0, this means ~1 is floor(a / b) and ~2 is (a % b)
-# if a < 0, q=0 and r=a
-#
-# Version 2
-#   This version directly manipulates the relative base instead of making recursive calls.
-
-@fn 2 divrem_positive(a, b)
-
-@cpy a r
-@cpy 0 q
-
-# a > b
-# push b onto the stack
-@cpy b ~0
-@cpy 1 push_count
-@jle a b &pop_loop_start
-
-# push 2b, 4b, 8b, ... onto the stack until it's greater 
-double_b:
-mul ~0 2 ~1
-rbo 1
-add push_count 1 push_count
-@jlt ~0 r &double_b
-
-# okay, ~0 is (2^n)b for the smallest nonnegative integer n such that (2^n)b >= a
-# push_count is the one more than the number of times we did 'rbo 1'
-
-pop_loop:
-mul q 2 q
-pop_loop_start:
-@jlt r ~0 &bit_clear
-mul ~0 -1 ~0
-add r ~0 r
-add q 1 q
-bit_clear:
-rbo -1
-add push_count -1 push_count
-jt push_count:0 &pop_loop
-
-# the above loop executes "rbo -1" exactly one time too many
-# and I can't figure out an elegant way to avoid that
-rbo 1
-
-@cpy q:0 return0
-@cpy r:0 return1
-
-@endfn
-
-
 
 ############################################################################################
 # output.lib
@@ -1270,14 +1185,13 @@ rbo 1
 @cpy L ~6
 @cpy f1 ~7
 @cpy f2 ~8
-@cpy f3 ~9
-@cpy N ~10
+@cpy N ~9
 @call &printf
 
 rbo -1
 jf 0 ~0
 @str memlayout_fmt1: "==============\nMemory layout:\n\np1_start=%d p1_len=%d p1_size=%d\n"
-@str memlayout_fmt2: "A=%d B=%d C=%d E=%d L=%d\nf1=%d f2=%d f3=%d N=%d\n==============\n"
+@str memlayout_fmt2: "A=%d B=%d C=%d E=%d L=%d\nf1=%d f2=%d N=%d\n==============\n"
 
 ###################################################################################
 # Strings
@@ -1331,9 +1245,9 @@ jf 0 ~0
 @raw L:0 LM1:-1 LP:0 N:0 NL2:0 RUIDX:0
 # [A, B, C]: size=L  <- interleaved
 # E: size=L
-# f1, f2, f3: size=N
+# f1, f2: size=N
 @raw T_FS: 3 T_BS: -3  T_BS_ADJ:-2
-@raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
+@raw A:0 B:0 C:0 E:0 f1:0 f2:0
 
 @raw 0 0 0 0 0
 
