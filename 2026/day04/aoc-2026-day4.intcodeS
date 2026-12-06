@@ -1,7 +1,9 @@
+# TODO: optimize specdens
+
 jf 0 &start
 @raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
-@raw enable_part1:0 enable_part2:1 debug_crscor:0 debug_xfrm:0 debug_terms:0
-@raw trace_ditsig_calls:0  use_mask_specdens:1
+@raw enable_part1:1 enable_part2:0 debug_crscor:0 debug_xfrm:0 debug_terms:0
+@raw trace_ditsig_calls:0  use_mask_specdens:0
 @raw debug_layout:0
 start: rbo &auto__end
 rbo heap_size:0
@@ -217,13 +219,12 @@ rbo work_heap_size_inv:0
 # _solve_barcode()
 #
 
-@fn 1 _solve_barcode() global(A, B, C, E, crscor, calc_ac, calc_bb, scan_e, use_mask_specdens, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc, print_e)
+@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc, print_e)
 
 @cpy A ~1
 @cpy C ~2
 @cpy &label_fa ~3
 @cpy &label_frc ~4
-@cpy use_mask_specdens ~5
 @call &crscor
 
     @cpy &label_axcp ~1
@@ -241,7 +242,6 @@ rbo work_heap_size_inv:0
 @cpy B ~2
 @cpy &label_fb ~3
 @cpy &label_frb ~4
-@cpy 0 ~5
 @call &crscor
 
     @cpy &label_bxbp ~1
@@ -440,7 +440,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2, masken) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,mask_specdens, specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -475,10 +475,7 @@ add &ru_p RUIDX ~5
 
 @cpy f1 ~1
 @cpy f2 ~2
-@cpy &post_specdens ~0
-jt masken &mask_specdens
-jf masken &specdens
-post_specdens:
+@call &specdens
 
 @cpy &label_specdens ~1
 @cpy f1 ~2
@@ -508,30 +505,6 @@ add NL2 &dyads dyad_read_ptr
 
 @cpy &label_ixfrm ~1
 @callt debug_xfrm &_trace_barcode
-
-@endfn
-
-###############################################################################
-#
-# mask_specdens(spec1, spec2)
-#
-# NOTE: mutates spec1 in-place
-# valid only if, for every pair of elements, at least one is always 0 or 1
-
-@fn 0 mask_specdens(spec1, spec2) local(counter) global(N)
-
-@cpy N counter
-@cpy spec1 rp1
-@cpy spec2 rp2
-@cpy spec1 wp
-
-loop:
-mul rp1:*0 rp2:*0 wp:*0
-add rp1 1 rp1
-add rp2 1 rp2
-add wp  1 wp
-add counter -1 counter
-jt counter &loop
 
 @endfn
 
