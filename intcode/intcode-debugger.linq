@@ -15,7 +15,7 @@ bool OutputLiterals = false;
 
 static string WorkDir;
 void Main()
-	{
+{
 	Util.NewProcess = true;
 	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day04");
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));

@@ -615,8 +615,25 @@ add RUIDX R RUIDX
 ###############################################################################
 #
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
+#        ~1   ~2        ~3       ~4       ~5     ~6
 
-@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, ns, ps, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, printf, trace_ditsig_calls)
+@fn naked ditsig() global(_ditsig, sig_fwd, sig_rev, sig_sgn, fn__ditsig__sig_ptr, fn__ditsig__triv_src_readaddr)
+lt 0 ~4 sig_fwd
+lt ~4 0 sig_rev
+mul sig_rev -1 sig_sgn
+# this is my most sophisticated code patch yet
+# we're changing the relative-base index that the _ditsig implementation reads
+add &fn__ditsig__sig_ptr sig_rev fn__ditsig__triv_src_readaddr
+@jmp &_ditsig
+hlt
+@endfn
+
+# fwd:  1 if positive stride, 0 if negative stride
+# rev:  1 if negative stride, 0 if positive stride
+# sgn: -1 if negative stride, 0 if positive stride
+@raw sig_fwd:0 sig_rev:0 sig_sgn:0
+
+@fn 0 _ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, sig_fwd, sig_rev, sig_sgn, printf, trace_ditsig_calls)
 
 jf trace_ditsig_calls &skip_trace
 @cpy &str_trace_fmt ~1
@@ -632,20 +649,13 @@ jf trace_ditsig_calls &skip_trace
 skip_trace:
 
 @jge sig_ptr sig_end &auto__return
-lt sig_str 0 ns
-lt 0 sig_str ps
 jt NL2 &nontrivial
-jt ns &trivial_ns
 
-@cpy sig_ptr sig_read_ptr
-trivial_copy:
+# NOTE: DARK SORCERY HERE
+add triv_src_readaddr:sig_ptr sig_sgn sig_read_ptr
 @cpy out_ptr out_write_ptr
 @cpy sig_read_ptr:*0 out_write_ptr:*0
 @jmp &auto__return
-
-trivial_ns:
-add sig_end -1 sig_read_ptr
-@jmp &trivial_copy
 
 nontrivial:
 add NL2 -1 ~1
@@ -654,22 +664,27 @@ add NL2 -1 ~1
 mul sig_str 2 ~4
 add RUPTR 1 ~5
 @cpy out_ptr ~6
-@call &ditsig
+@call &_ditsig
 
-mul ps sig_str os
-mul ns sig_str oe
+mul sig_fwd sig_str os
+mul sig_rev sig_str oe
 
-add NL2 -1 ~1
+# return values and parameters share the stack
+# thus, if a function does not *have* any return values, and does not modify its arguments,
+# its original parameters remain unchanged on the stack after calling
+# three parameters are therefore already set correctly: ~1, ~4, and ~5
+
+#add NL2 -1 ~1
 add os sig_ptr ~2
 add oe sig_end ~3
-mul sig_str 2 ~4
-add RUPTR 1 ~5
+#mul sig_str 2 ~4
+#add RUPTR 1 ~5
 
 add ~1 &powers_of_2 p2_read_ptr
 @cpy p2_read_ptr:powers_of_2 halfN
 
 add out_ptr halfN ~6
-@call &ditsig
+@call &_ditsig
 
 # ---
 # save ourselves an mmul
