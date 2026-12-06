@@ -107,10 +107,10 @@ invalid_input:
 
 got_eof:
 @cpy 1 saw_eof
-jf input_column &compute_part2
 # add a synthetic newline at the end of the input
 
 got_nl:
+jf input_column &compute_part2
 @cpy input_column p1_len
 add p2_len p1_len p2_len
 mul p1_len T_FS p1_size
