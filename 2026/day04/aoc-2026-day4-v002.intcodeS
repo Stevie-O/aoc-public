@@ -1,0 +1,1339 @@
+# TODO: optimize specdens
+
+jf 0 &start
+@raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:0
+@raw enable_part1:0 enable_part2:1 debug_crscor:0 debug_xfrm:0 debug_terms:0
+@raw trace_ditsig_calls:0
+@raw debug_layout:0
+start: rbo &auto__end
+rbo heap_size:0
+mul enable_part1 print_interim_answers print_interim_answers
+# weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
+# ^^ the compiler (technically, assembler) is extremely useful but at some point I might need to replace it with something
+#    that uses a proper AST instead of simple regexes
+#    the difficulty in doing that is that my skills are rather deficient.  also there are no test cases.
+
+# suppress compiler errors
+@reference assertion_failed assertion_failed_line print_error_and_die
+
+####################################################
+#
+# AOC 2026 Day 4 Intcode Solver (both parts)
+#
+# In earlier years I would have had a "part1/part2" switch that you had to patch.
+# My skills now are greater than they were before.
+#
+#
+# I don't think this is the most ambitious intcode program I've ever written, but it's definitely
+# up there.
+#
+#
+# Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
+#
+# Features:
+#
+# - Solves both parts
+# - Maximum total input size: 8,388,608 positions across all lines in the input, in order to compute part 2.
+# - O(n log n)
+#
+# All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
+# of the input, where they are strictly forbidden.
+#
+# Since the input size is indeterminate, EOF must be reported via any of these means:
+#
+# - A blank line
+# - 0x00 (ASCII NUL)
+# - 0x1A (Ctrl-Z, ASCII SB; MS-DOS or CPM end-of-file indicator)
+# - 0x04 (Ctrl-D, ASCII EOT; Default EOF replacement character on *nix-style TTY drivers)
+# - a negative number (`EOF` constant returned by `fgetc`, `getc`, or `getchar`; see `stdio.h`)
+
+##########################
+#
+# EXECUTION OPTIONS BLOCK - Memory addresses 1, 4-5
+#
+# [4]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
+# [5]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
+#                             This flag will normally have no effect unless RawOutput is enabled.
+# [6]: strict_input_validation: Default 0. 
+#                               0=Any codepoint greater than or equal to U+0040 is considered valid
+#                               1=Only "roygbv" are valid, inputs with other symbols are rejected
+# [7]: print_interim_answers: Default 0. If 1, prints the individual answers for each piece of part 1.
+#                               Obviously has no effect if enable_part1 is 0
+# [8]: enable_part1: Default 1.     If 1, computes and prints the answer for part 1.
+# [9]: enable_part2: Default 1.     If 1, computes and prints the answer for part 2.
+#      If you set both of these to 0, the program will parse and validate the input, then terminate without otherwise processing it.
+#[10]: debug_crscor: Default 0.     If 1, output some extra debugging data
+#[11]: debug_xfrm:   Default 0.     If 1, output some extra debugging data
+#[12]: debug_terms:  Default 0.     If 1, output some extra debugging data
+#[13]: debug_layout: Default 0.     If 1, output info on memory layout
+#############################################################################
+#
+# Read puzzle input
+#
+
+read_barcode:
+
+in in_ch
+# treat anything less than '?' as a control character. it'll get rejected on the fallthrough.
+@jlt in_ch '?' &got_control
+add input_column 1 input_column
+jf strict_input_validation &got_symbol
+@jeq in_ch '?' &got_symbol
+@jeq in_ch 'r' &got_symbol
+@jeq in_ch 'o' &got_symbol
+@jeq in_ch 'y' &got_symbol
+@jeq in_ch 'g' &got_symbol
+@jeq in_ch 'b' &got_symbol
+@jeq in_ch 'v' &got_symbol
+@jmp &invalid_input
+
+got_control:
+@jeq in_ch '\n' &got_nl
+@jeq in_ch '\r' &read_barcode
+@jle in_ch 0 &got_eof
+@jeq in_ch 4 &got_eof
+@jeq in_ch 27 &got_eof
+add input_column 1 input_column
+
+invalid_input:
+@cpy in_ch ~3
+@jmp &report_unexpected_character
+
+got_eof:
+@cpy 1 saw_eof
+jf input_column &compute_part2
+# add a synthetic newline at the end of the input
+
+got_nl:
+@cpy input_column p1_len
+add p2_len p1_len p2_len
+mul p1_len T_FS p1_size
+add heap_size p1_size heap_size 
+# increment the line number and reset the input column to 0
+add input_line 1 input_line
+@cpy 0 input_column
+@jmp &compute_part1
+
+got_symbol:
+add in_ch -'?' ~0
+mul ~0 ~0 ~1
+lt 0 ~1 ~2
+@cpy 0 ~3
+rbo T_FS
+@jmp &read_barcode
+
+#############################################################################
+#
+#     Compute part 1
+
+compute_part1:
+@cpy p1_start ~1
+@cpy p1_len ~2
+@callt enable_part1 &solve_barcode
+add part1_answer ~1 part1_answer
+@callt print_interim_answers &print_interim_answer
+jt saw_eof &compute_part2
+add p1_start p1_size p1_start
+@jmp &read_barcode
+
+#############################################################################
+#
+# Solve part 2 (this is a doozy)
+#
+
+compute_part2:
+@cpy p2_start ~1
+@cpy p2_len ~2
+@callt enable_part2 &solve_barcode
+@cpy ~1 part2_answer
+
+#############################################################################
+#
+# Print answers and halt
+#
+
+jf enable_part1 &skip_part1_print
+@cpy &str_part1_answer_fmt ~1
+@cpy part1_answer ~2
+@call &printf
+skip_part1_print:
+
+jf enable_part2 &skip_part2_print
+@cpy &str_part2_answer_fmt ~1
+@cpy part2_answer ~2
+@call &printf
+skip_part2_print:
+
+hlt
+
+###############################################################################
+#
+# solve_barcode(data, len)
+#
+
+@fn 1 solve_barcode(ptr, len) global(A,B,C,E,f1,f2,f3,L,N,NL2,T_FS,compute_n,memset,_solve_barcode, debug_layout, print_layout, debug_terms, print_terms)
+
+# start by getting the environment set up properly
+@cpy ptr B
+@cpy len L
+add B 1 A
+add A 1 C
+rbo 1
+@call &compute_n
+mul L T_FS scratch
+# skip over the stack entries this routine is using
+add scratch &auto__stack_size scratch
+add B scratch:0 E
+mul N 3 work_heap_size
+add work_heap_size L work_heap_size
+rbo work_heap_size:0
+mul work_heap_size -1 work_heap_size_inv
+# add -1 to compensate for the 'rbo 1' we did above
+add work_heap_size_inv -1 work_heap_size_inv 
+add E  L f1
+add f1 N f2
+add f2 N f3
+# one last thing: there's probably trash left over in here
+@cpy E ~1
+@cpy 0 ~2
+mul N 3 ~3
+add ~3 L ~3
+@call &memset
+
+@callt debug_layout &print_layout
+@callt debug_terms  &print_terms
+
+# okay, now we're ready to cook.
+@call &_solve_barcode
+@cpy ~1 ans
+
+# clean up after ourselves
+rbo work_heap_size_inv:0
+@cpy ans:0 return0
+@endfn
+
+
+###############################################################################
+#
+# _solve_barcode()
+#
+
+@fn 1 _solve_barcode() global(A,B,C,E,crscor,calc_ac,calc_bb,scan_e, clean_f1f2, debug_crscor, _trace_barcode, label_axcp, label_bxbp, label_fa, label_fb, label_fc, label_frb, label_frc, print_e)
+
+@cpy A ~1
+@cpy C ~2
+@cpy &label_fa ~3
+@cpy &label_frc ~4
+@call &crscor
+
+    @cpy &label_axcp ~1
+    @callt debug_crscor &_trace_barcode
+
+@call &calc_ac
+
+    @callt debug_crscor &print_e
+
+# ------------------
+
+@call &clean_f1f2
+
+@cpy B ~1
+@cpy B ~2
+@cpy &label_fb ~3
+@cpy &label_frb ~4
+@call &crscor
+
+    @cpy &label_bxbp ~1
+    @callt debug_crscor &_trace_barcode
+
+@call &calc_bb
+
+# ------------------
+
+    @callt debug_crscor &print_e
+
+@call &scan_e
+@cpy ~1 return0
+
+@endfn
+
+###############################################################################
+#
+#   print_e()
+#
+
+@fn 0 print_e() global(E, L, LM1, label_e, print_vector)
+
+@cpy &label_e ~1
+add E LM1 ~2
+@cpy L ~3
+@cpy -1 ~4
+@call &print_vector
+
+@endfn
+
+###############################################################################
+#
+#   clean_f1f2()
+#
+#       zero out dirty data in f1 and f2 before running an unpadded ditsig
+#
+
+@fn 0 clean_f1f2() global(memset, f1, f2, N)
+
+add f1 0 ~1
+@cpy 0 ~2
+add 0 N ~3
+@call &memset
+
+add f2 0 ~1
+@cpy 0 ~2
+add 0 N ~3
+@call &memset
+
+@endfn
+
+###############################################################################
+
+@fn 0 _trace_xfrm(label, buf) global(N, debug_crscor, print_vector)
+
+@cpy label ~1
+@cpy buf ~2
+@cpy N ~3
+@cpy 1 ~4
+@call &print_vector
+
+@endfn
+
+_trace_barcode:
+@cpy f2 ~2
+@jmp &_trace_xfrm
+
+###############################################################################
+
+@fn 0 print_terms() global(label_a, label_b, label_c, A, B, C, L, T_FS, print_vector)
+
+@cpy &label_a ~1
+@cpy A ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@cpy &label_b ~1
+@cpy B ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@cpy &label_c ~1
+@cpy C ~2
+@cpy L ~3
+@cpy T_FS ~4
+@call &print_vector
+
+@endfn
+
+###############################################################################
+#
+# scan_e()
+#
+
+@fn 1 scan_e() local(counter, ans) global(E,L,LM1,report_impossible)
+
+@cpy LM1 counter
+add E LM1 rp
+@cpy -1 ans
+# *rp is d=0. let's give Jeremy Clockson's Glass Clock a miss. 
+add rp -1 rp
+
+loop:
+jt rp:*0 &nope
+
+# ---
+
+add rp ans rp2
+
+loop_inner:
+@jlt rp2 E &success
+jt rp2:*0 &nope
+add rp2 ans rp2
+@jmp &loop_inner
+
+# ---
+
+nope:
+# nope!
+add rp -1 rp
+add ans -1 ans
+add counter -1 counter
+jt counter &loop
+# if counter reaches 0, the only valid period is L
+#jf counter &report_impossible
+@reference report_impossible
+
+success:
+mul ans -1 return0
+
+@endfn
+
+
+###############################################################################
+#
+# calc_ac()
+#
+
+@fn 0 calc_ac() local(counter) global(E,f1,f2,L,madd,LP)
+
+@cpy f2    rp1
+add f2  LP rp2
+add rp2 -1 rp2
+@cpy E     wp
+@cpy L counter
+
+loop:
+@cpy rp1:*0 ~1
+@cpy rp2:*0 ~2
+@call &madd
+@cpy ~1 wp:*0
+
+add rp1  1 rp1
+add rp2 -1 rp2
+add wp   1 wp
+add counter -1 counter
+jt counter &loop
+
+@endfn
+
+###############################################################################
+#
+# calc_bb()
+#
+
+@fn 0 calc_bb() local(x, y, z, t1, t2, t3, counter) global(A,B,C,E,f1,f2,L,crscor,madd,LP,P,PM1,NP)
+
+@cpy f2    rp1
+@cpy E     rp2
+@cpy E     wp
+@cpy L counter
+
+loop:
+@cpy rp2:*0   x
+mul rp1:*0 -2 y
+add x y z
+# ugh, this is such a mess
+lt z  0 t1
+lt z NP t2
+add t1 t2 t3
+mul t3 P t3
+add z t3 wp:*0
+add rp1  1 rp1
+add rp2  1 rp2
+add wp   1 wp
+add counter -1 counter
+jt counter &loop
+
+@endfn
+
+###############################################################################
+#
+# crscor(sig1, sig2)
+#
+
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,f3,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
+
+# ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
+@cpy NL2 ~1
+@cpy sig1 ~2
+mul L T_FS scratch
+add sig1 scratch ~3
+@cpy T_FS ~4
+add &ru_p RUIDX ~5
+@cpy f1 ~6
+@call &ditsig
+
+@cpy label1 ~1
+@cpy f1 ~2
+@callt debug_xfrm &_trace_xfrm
+
+# ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
+@cpy NL2 ~1
+@cpy sig2 ~2
+mul L T_FS scratch
+add scratch T_BS_ADJ scratch
+add sig2 scratch ~3
+@cpy T_BS ~4
+add &ru_p RUIDX ~5
+@cpy f2 ~6
+@call &ditsig
+
+@cpy label2 ~1
+@cpy f2 ~2
+@callt debug_xfrm &_trace_xfrm
+
+# ---
+
+@cpy f1 ~1
+@cpy f2 ~2
+@call &specdens
+
+@cpy &label_specdens ~1
+@cpy f1 ~2
+@callt debug_xfrm &_trace_xfrm
+
+# ---
+
+# ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
+@cpy NL2 ~1
+@cpy f1  ~2
+add f1 N  ~3
+@cpy 1   ~4
+add &ru_n RUIDX ~5
+@cpy f2 ~6
+@call &ditsig
+
+
+@cpy &label_ixfrm_interim ~1
+@callt debug_xfrm &_trace_barcode
+
+# ---
+
+@cpy f2 ~1
+add NL2 &dyads dyad_read_ptr
+@cpy dyad_read_ptr:*0 ~2
+@call &rescale
+
+@cpy &label_ixfrm ~1
+@callt debug_xfrm &_trace_barcode
+
+@endfn
+
+###############################################################################
+#
+# specdens(spec1, spec2)
+#
+# NOTE: mutates spec1 in-place
+
+@fn 0 specdens(spec1, spec2) local(counter) global(N, mmul)
+
+@cpy N counter
+@cpy spec1 rp1
+@cpy spec2 rp2
+@cpy spec1 wp
+
+loop:
+@cpy rp1:*0 ~1
+@cpy rp2:*0 ~2
+@call &mmul
+@cpy ~1 wp:*0
+
+add rp1 1 rp1
+add rp2 1 rp2
+add wp  1 wp
+add counter -1 counter
+jt counter &loop
+
+@endfn
+
+###############################################################################
+#
+# rescale(sig, scalar)
+#
+# NOTE: mutates sig in-place
+
+@fn 0 rescale(sig, scalar) local(counter) global(N, mmul)
+
+@cpy N counter
+@cpy sig rp
+@cpy sig wp
+
+loop:
+@cpy rp:*0  ~1
+@cpy scalar ~2
+@call &mmul
+@cpy ~1 wp:*0
+
+add rp 1 rp
+add wp  1 wp
+add counter -1 counter
+jt counter &loop
+
+@endfn
+
+###############################################################################
+#
+# compute_n()
+#
+# Also computes some other things :)
+
+@fn 0 compute_n() global(L, LM1, LP, N, NL2, L_MAX, RUIDX, report_excessive_length, R)
+
+@jgt L L_MAX &report_excessive_length
+add L -1 LM1
+add L LM1 LP
+# this will do a bit of extra work if some fool passes in length 1
+# that doesn't happen in my puzzle input, and it's trivial, so I'm going to assume it's not used
+@cpy 0 NL2
+@cpy 1 N
+loop:
+add NL2 1 NL2
+add N   N N
+@jlt N L &loop
+# deg(pq)<=deg(p)+deg(q)
+add NL2 1 NL2
+add N   N N
+
+mul NL2 -1 RUIDX
+add RUIDX R RUIDX
+
+@endfn
+
+###############################################################################
+#
+# ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
+
+@fn 0 ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, ns, ps, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, printf, trace_ditsig_calls)
+
+jf trace_ditsig_calls &skip_trace
+@cpy &str_trace_fmt ~1
+@cpy NL2 ~2
+@cpy sig_ptr ~3
+@cpy sig_end ~4
+@cpy sig_str ~5
+@cpy RUPTR ~6
+@cpy out_ptr ~7
+@call &printf
+@jmp &skip_trace
+@str str_trace_fmt:"ditsig(NL2=%d, sig_ptr=%d, sig_end=%d, sig_str=%d, RUPTR=%d, out_ptr=%d)\n"
+skip_trace:
+
+@jge sig_ptr sig_end &auto__return
+lt sig_str 0 ns
+lt 0 sig_str ps
+jt NL2 &nontrivial
+jt ns &trivial_ns
+
+@cpy sig_ptr sig_read_ptr
+trivial_copy:
+@cpy out_ptr out_write_ptr
+@cpy sig_read_ptr:*0 out_write_ptr:*0
+@jmp &auto__return
+
+trivial_ns:
+add sig_end -1 sig_read_ptr
+@jmp &trivial_copy
+
+nontrivial:
+add NL2 -1 ~1
+@cpy sig_ptr ~2
+@cpy sig_end ~3
+mul sig_str 2 ~4
+add RUPTR 1 ~5
+@cpy out_ptr ~6
+@call &ditsig
+
+mul ps sig_str os
+mul ns sig_str oe
+
+add NL2 -1 ~1
+add os sig_ptr ~2
+add oe sig_end ~3
+mul sig_str 2 ~4
+add RUPTR 1 ~5
+
+add ~1 &powers_of_2 p2_read_ptr
+@cpy p2_read_ptr:powers_of_2 halfN
+
+add out_ptr halfN ~6
+@call &ditsig
+
+# ---
+# save ourselves an mmul
+@cpy out_ptr k0_e_read_ptr
+add out_ptr halfN k0_o_read_ptr
+@cpy k0_e_read_ptr k0_e_write_ptr
+@cpy k0_o_read_ptr k0_o_write_ptr
+@cpy k0_e_read_ptr:*0 ~2
+@cpy k0_o_read_ptr:*0 ~1
+@call &maddsub
+@cpy ~1 k0_e_write_ptr:*0
+@cpy ~2 k0_o_write_ptr:*0
+
+@jeq halfN 1 &auto__return
+
+@cpy RUPTR ru_read_ptr
+@cpy ru_read_ptr:*0 w1
+@cpy w1 w
+@cpy 1 k
+
+loop_k:
+add out_ptr     k     i1_read_ptr
+add i1_read_ptr halfN i2_read_ptr
+@cpy i1_read_ptr      i1_write_ptr
+@cpy i2_read_ptr      i2_write_ptr
+
+@cpy i2_read_ptr:*0 ~1
+@cpy w ~2
+@call &mmul
+@cpy i1_read_ptr:*0 ~2
+@call &maddsub
+@cpy ~1 i1_write_ptr:*0
+@cpy ~2 i2_write_ptr:*0
+
+add k 1 k
+@jge k halfN &auto__return
+@cpy w ~1
+@cpy w1 ~2
+@call &mmul
+@cpy ~1 w
+@jmp &loop_k
+
+@endfn
+
+###############################################################################
+#
+# mred(a)
+#
+# hardwired for P=167772161
+
+@fn 1 mred(a)
+
+lt 22517998271070207 a b27
+mul b27 -22517998271070208 b27
+add a b27:0 a
+lt 11258999135535103 a b26
+mul b26 -11258999135535104 b26
+add a b26:0 a
+lt 5629499567767551 a b25
+mul b25 -5629499567767552 b25
+add a b25:0 a
+lt 2814749783883775 a b24
+mul b24 -2814749783883776 b24
+add a b24:0 a
+lt 1407374891941887 a b23
+mul b23 -1407374891941888 b23
+add a b23:0 a
+lt 703687445970943 a b22
+mul b22 -703687445970944 b22
+add a b22:0 a
+lt 351843722985471 a b21
+mul b21 -351843722985472 b21
+add a b21:0 a
+lt 175921861492735 a b20
+mul b20 -175921861492736 b20
+add a b20:0 a
+lt 87960930746367 a b19
+mul b19 -87960930746368 b19
+add a b19:0 a
+lt 43980465373183 a b18
+mul b18 -43980465373184 b18
+add a b18:0 a
+lt 21990232686591 a b17
+mul b17 -21990232686592 b17
+add a b17:0 a
+lt 10995116343295 a b16
+mul b16 -10995116343296 b16
+add a b16:0 a
+lt 5497558171647 a b15
+mul b15 -5497558171648 b15
+add a b15:0 a
+lt 2748779085823 a b14
+mul b14 -2748779085824 b14
+add a b14:0 a
+lt 1374389542911 a b13
+mul b13 -1374389542912 b13
+add a b13:0 a
+lt 687194771455 a b12
+mul b12 -687194771456 b12
+add a b12:0 a
+lt 343597385727 a b11
+mul b11 -343597385728 b11
+add a b11:0 a
+lt 171798692863 a b10
+mul b10 -171798692864 b10
+add a b10:0 a
+lt 85899346431 a b9
+mul b9 -85899346432 b9
+add a b9:0 a
+lt 42949673215 a b8
+mul b8 -42949673216 b8
+add a b8:0 a
+lt 21474836607 a b7
+mul b7 -21474836608 b7
+add a b7:0 a
+lt 10737418303 a b6
+mul b6 -10737418304 b6
+add a b6:0 a
+lt 5368709151 a b5
+mul b5 -5368709152 b5
+add a b5:0 a
+lt 2684354575 a b4
+mul b4 -2684354576 b4
+add a b4:0 a
+lt 1342177287 a b3
+mul b3 -1342177288 b3
+add a b3:0 a
+lt 671088643 a b2
+mul b2 -671088644 b2
+add a b2:0 a
+lt 335544321 a b1
+mul b1 -335544322 b1
+add a b1:0 a
+lt 167772160 a b0
+mul b0 -167772161 b0
+add a b0:0 return0
+@endfn
+
+###############################################################################
+#
+# mmul(a, b)
+
+@fn 1 mmul(a, b) global(P, mred)
+mul a b return0
+@jlt return0 P &auto__return
+@cpy return0 ~1
+@call &mred
+@cpy ~1 return0
+@endfn
+
+###############################################################################
+#
+# maddsub(b, a): 
+# a±b (note arg order!)
+
+@fn 2 maddsub(b, a) local(acc1, w1, acc2, w2) global(PM1, NP, P)
+
+add a b acc1
+lt PM1 acc1 w1
+mul w1 NP w1
+mul b -1 b
+add a b acc2
+lt acc2 0 w2
+mul w2 P w2
+add acc1 w1 return0
+add acc2 w2 return1
+
+@endfn
+
+###############################################################################
+#
+# madd(a, b)
+
+@fn 1 madd(a, b) local(acc, w) global(PM1, NP)
+
+add a b acc
+lt PM1 acc w
+mul w NP w
+add acc w return0
+
+@endfn
+
+#############################################################################
+#
+# mdiv2(n)
+#
+
+# @fn 1 mdiv2(n) local(acc) global(P, I, divrem_positive)
+
+# @cpy n ~1
+# @cpy 2 ~2
+# @call &divrem_positive
+# mul ~2 I acc
+# add ~1 acc return0
+
+# @endfn
+
+#############################################################################
+#
+# print_interim_answer(n)
+#
+#  prints the answer for the most recent barcode (part 1 only)
+#
+
+@fn 0 print_interim_answer(ans) global(printf, input_line)
+
+@cpy &str_interim_answer_fmt ~1
+add input_line 0 ~2
+@cpy ans ~3
+@call &printf
+
+@jmp &auto__return
+@str str_interim_answer_fmt:"Line %d answer: %d\n"
+@endfn
+
+############################################################################################
+# memset.lib
+# version 20251205-0001
+
+###############################################################################
+#
+# memset(address, value, count)
+#
+# Just like the C standard function.
+#
+# NOTE: if count < 0, will loop forever
+#
+# 4 instructions per word. not very efficient.
+
+@fn 0 memset(dest, ch, count)
+
+jf count &skip
+@cpy dest rdi
+loop:
+@cpy ch rdi:*0
+add rdi 1 rdi
+add count -1 count
+jt count &loop
+skip:
+
+@endfn
+
+############################################################################################
+# math.lib
+# version 20251205-0001
+
+@reference divrem_positive
+###############################################################################
+#
+# divrem_positive(a, b)
+#
+# PRECONDITION: b > 1
+#
+# (b=1 is also valid, but that will just spend a lot of unnecessary time to return (a, 0))
+#
+# Upon return:
+#       ~1 is q
+#		~2 is r
+#
+# where
+#	q is the smallest nonnegative integer such that a = qb + r
+#
+# if a >= 0, this means ~1 is floor(a / b) and ~2 is (a % b)
+# if a < 0, q=0 and r=a
+#
+# Version 2
+#   This version directly manipulates the relative base instead of making recursive calls.
+
+@fn 2 divrem_positive(a, b)
+
+@cpy a r
+@cpy 0 q
+
+# a > b
+# push b onto the stack
+@cpy b ~0
+@cpy 1 push_count
+@jle a b &pop_loop_start
+
+# push 2b, 4b, 8b, ... onto the stack until it's greater 
+double_b:
+mul ~0 2 ~1
+rbo 1
+add push_count 1 push_count
+@jlt ~0 r &double_b
+
+# okay, ~0 is (2^n)b for the smallest nonnegative integer n such that (2^n)b >= a
+# push_count is the one more than the number of times we did 'rbo 1'
+
+pop_loop:
+mul q 2 q
+pop_loop_start:
+@jlt r ~0 &bit_clear
+mul ~0 -1 ~0
+add r ~0 r
+add q 1 q
+bit_clear:
+rbo -1
+add push_count -1 push_count
+jt push_count:0 &pop_loop
+
+# the above loop executes "rbo -1" exactly one time too many
+# and I can't figure out an elegant way to avoid that
+rbo 1
+
+@cpy q:0 return0
+@cpy r:0 return1
+
+@endfn
+
+
+
+############################################################################################
+# output.lib
+# version 20251205-0001
+
+############################################################################################
+#
+#  output_integer(value)
+#
+# in ASCII mode, prints value in ASCII
+# in raw mode, outputs value directly
+# if raw mode is enabled and use_dle is on, raw values are prefixed with 0x10 (DLE)
+
+@fn 0 output_integer(value) global(print_decimal, raw_output, use_dle)
+
+jt raw_output &do_raw_output
+# this works ONLY when both routines have the same number of locals+parameters
+# UPDATE: tail-call doesn't actually work correctly because the relative base register (i.e. stack pointer) isn't adjusted correctly.
+@cpy value ~1
+@cpy &no_raw_output ~0
+@jmp &print_decimal
+
+do_raw_output:
+
+jf use_dle &no_dle
+out 16
+no_dle:
+out value
+
+no_raw_output:
+
+@endfn
+
+# print possibly-negative decimal number
+print_decimal:
+lt ~1 0 _print_decimal_is_negative
+jf _print_decimal_is_negative:0 &print_nonnegative_decimal
+out '-'
+mul ~1 -1 ~1
+# fall through to print_nonnegative_decimal
+
+# print nonnegative decimal number (negative numbers will not be printed)
+# changing this to support negatives would be easy but I don't need it
+@fn 0 print_nonnegative_decimal(n) global(print_next_decimal_digit)
+jf n &print_zero
+@cpy n ~1
+@cpy 1 ~2
+@call &print_next_decimal_digit
+@jmp &exitfun
+print_zero: out '0'
+exitfun:
+@endfn
+
+@fn 1 print_next_decimal_digit(n, mask) local(dig, negmask)
+
+# PRECONDITIONS: n >= mask, mask is a power of 10
+# POSTCONDITIONS: upon return, ~1 has all powers of 10 greater than mask removed
+
+@cpy n ~1
+@jlt n mask &exitfn
+
+mul mask 10 ~2
+@call &print_next_decimal_digit
+@cpy ~1 n
+
+mul mask -1 negmask
+@cpy '0' dig
+compute_digit:
+@jlt n mask &done_compute_digit
+add dig 1 dig
+add n negmask n
+@jmp &compute_digit
+done_compute_digit:
+
+out dig
+
+exitfn:
+@cpy n return0
+@endfn
+
+
+# GOTCHA: return parameters and incoming arguments share stack space, so be careful
+
+#########################################################
+#
+# print_string(&str)
+
+@fn 0 print_string(string_address) local(strlen, tmpchar)
+
+@cpy string_address read_strlen
+add read_strlen:*0 0 strlen
+add 1 string_address string_reader
+message_print_loop:
+add string_reader:*0 0 tmpchar
+add string_reader 1 string_reader
+out tmpchar
+add strlen -1 strlen
+jt strlen &message_print_loop
+
+@endfn
+
+#########################################################
+#
+# printf(&str, ...)
+#
+# TODO: experiment with using NUL-terminated strings instead.
+
+@fn 0 printf(format_string, arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14, arg15) global(output_integer)
+
+@reference arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15
+@cpy 0 arg_shift
+@cpy format_string read_length_ptr
+@cpy read_length_ptr:*0 format_string_length
+jf format_string_length:0 &exit_fn
+add format_string 1 read_string_ptr
+
+process_next_char:
+@cpy read_string_ptr:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &process_format
+out next_char:0
+@jmp &advance_loop
+process_format:
+@cpy read_string_ptr read_string_ptr2
+@cpy read_string_ptr2:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &format_literal_percent
+@jeq next_char 'c' &format_char
+@jeq next_char 'C' &format_printable_char
+# assume %d by default
+
+format_integer:
+@cpy arg0 ~1
+@call &output_integer
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+format_literal_percent:
+out '%'
+@jmp &advance_loop
+
+format_printable_char:
+@jge arg0 32 &format_char
+out '\\'
+@jeq arg0 '\n' &escape_n
+@jeq arg0 '\r' &escape_r
+@jeq arg0 0 &escape_0
+@jeq arg0 '\t' &escape_t
+out '\\'
+out 'd'
+@jmp &format_integer
+escape_n:
+@cpy 'n' arg0
+@jmp &format_char
+escape_r:
+@cpy 'r' arg0
+@jmp &format_char
+escape_0:
+@cpy '0' arg0
+@jmp &format_char
+escape_t:
+@cpy 't' arg0
+@jmp &format_char
+
+format_char:
+out arg0
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+advance_loop:
+jt format_string_length &process_next_char
+
+exit_fn:
+rbo arg_shift:0
+@endfn
+
+#####################################
+#
+# error routines. call with @jmp, not @call (well, @call is fine, but it's a waste)
+
+####################################
+#
+# assertion_failed()
+#
+# Print out "Error: Assertion failed on line <line number>" and halt.
+
+assertion_failed:
+@cpy &str_assertion_failed_fmt ~1
+@cpy assertion_failed_line:0 ~2
+@jmp &printf_error_and_die
+
+#####################################
+#
+# print_error_and_die(&str_message)
+#
+# Outputs "Error: " followed by the supplied message, then halts.
+#
+
+print_error_and_die:
+rbo 2
+@cpy &str_error ~1
+@call &print_string
+rbo -2
+# fall through to print_and_die
+@reference print_and_die
+
+#####################################
+#
+# print_and_die(&str_message)
+#
+# Outputs the supplied message, then halts.
+
+print_and_die:
+@call &print_string
+hlt
+
+#####################################
+#
+# printf_error_and_die(&str_format, ...)
+#
+# Outputs "Error: " followed by the formatted message, then halts.
+
+printf_error_and_die:
+# move the stack pointer far, far away so we don't trash the incoming parameters
+rbo 100
+@cpy &str_error ~1
+@call &print_string
+rbo -100
+# fall through to print_and_die
+@reference printf_and_die
+
+#####################################
+#
+# printf_and_die(&str_format, ...)
+#
+# Outputs the formatted message, then halts.
+
+printf_and_die:
+@call &printf
+hlt
+
+report_unexpected_character:
+# having this jump makes eof_mode easier to implement
+jf ~3 &report_unexpected_eof
+
+@cpy &str_unexpected_character_in_input_fmt ~1
+@cpy ~3 ~2
+add input_line 1 ~3
+add input_column 1 ~4
+@jmp &printf_error_and_die
+
+report_unexpected_eof:
+@cpy &str_unexpected_end_of_file_fmt ~1
+add input_line 1 ~2
+add input_column 1 ~3
+@jmp &printf_error_and_die
+
+report_excessive_length:
+@cpy &str_input_too_long_fmt ~1
+@cpy L ~2
+@cpy input_line ~3
+@jmp &printf_error_and_die
+
+report_impossible:
+@cpy &str_impossible_fmt ~1
+@cpy L ~2
+@cpy input_line ~3
+@jmp &printf_error_and_die
+
+###################################################################################
+
+@fn 0 print_vector(label, addr, count, stride) global(printf, print_string, output_integer)
+
+@cpy label ~1
+@call &print_string
+out ':'
+jf count &done
+@cpy addr read_ptr
+loop:
+out 32
+@cpy read_ptr:*0 ~1
+@call &output_integer
+add read_ptr stride read_ptr
+add count -1 count
+jt count &loop
+done:
+out '\n'
+
+@endfn
+
+print_layout:
+rbo 1
+@cpy &memlayout_fmt1 ~1
+@cpy p1_start ~2
+@cpy p1_len ~3
+@cpy p1_size ~4
+@cpy p2_start ~5
+@cpy p2_len ~6
+@call &printf
+
+@cpy &memlayout_fmt2 ~1
+@cpy A ~2
+@cpy B ~3
+@cpy C ~4
+@cpy E ~5
+@cpy L ~6
+@cpy f1 ~7
+@cpy f2 ~8
+@cpy f3 ~9
+@cpy N ~10
+@call &printf
+
+rbo -1
+jf 0 ~0
+@str memlayout_fmt1: "==============\nMemory layout:\n\np1_start=%d p1_len=%d p1_size=%d\n"
+@str memlayout_fmt2: "A=%d B=%d C=%d E=%d L=%d\nf1=%d f2=%d f3=%d N=%d\n==============\n"
+
+###################################################################################
+# Strings
+
+@str label_a: "A"
+@str label_b: "B"
+@str label_c: "C"
+
+@str label_fa: "F(A)"
+@str label_fb: "F(B)"
+#@str label_fc: "F(C)"
+@str label_frb: "F(R(B))"
+@str label_frc: "F(R(C))"
+
+@str label_axcp: "AxC'"
+@str label_bxbp: "BxB'"
+@str label_e: "E"
+
+@str label_specdens: "specdens"
+@str label_ixfrm_interim: "ixfrm(int)"
+@str label_ixfrm: "ixfrm"
+
+@str str_error: "Error: "
+@str str_impossible_fmt: "An impossible situation happened: L(%d) is not a valid solution (line %d)\n"
+@str str_unexpected_character_in_input_fmt: "Unexpected character '%C' in input at line %d, column %d\n"
+@str str_unexpected_end_of_file_fmt: "Unexpected end-of-file in input at line %d, column %d\n"
+@str str_assertion_failed_fmt: "Assertion failed on line %d\n"
+@str str_input_too_long_fmt: "Input too long (L=%d, L_MAX=8388608) at line %d\n"
+@str str_part1_answer_fmt: "Part 1: %d\n"
+@str str_part2_answer_fmt: "Part 2: %d\n"
+
+###################################################################################
+
+@raw part1_answer:0 part2_answer:0
+@raw input_column:0 input_line:0
+@raw in_ch:0 saw_eof:0
+
+@reference I
+# that's right, folks: P≠NP
+@raw P: 167772161 NP: -167772161 PM1: 167772160 I: 83886081 R: 25 L_MAX: 8388608
+# python -c "print(' '.join(2**x for x in range(24+1)))"
+# no, it had to be
+# python -c "print(' '.join(str(2**x) for x in range(24+1)))"
+@raw powers_of_2: 1 2 4 8 16 32 64 128 256 512 1024 2048 4096 8192 16384 32768 65536 131072 262144 524288 1048576 2097152 4194304 8388608 16777216
+# not to be confused with dryads
+@raw dyads: 1 83886081 125829121 146800641 157286401 162529281 165150721 166461441 167116801 167444481 167608321 167690241 167731201 167751681 167761921 167767041 167769601 167770881 167771521 167771841 167772001 167772081 167772121 167772141 167772151
+@raw ru_p:  1 2 4 16 256 65536 100663271 40265974 8214125 93931382 131872124 2027927 56706897 102469870 42312541 37665517 46675951 81947549 101571374 145321691 128334446 35921276 30406922 102522193 167772160
+@raw ru_n:  1 83886081 125829121 157286401 167116801 167769601 6553600 167516161 104857210 18502668 65584547 40034708 58963964 15076017 141140598 114411569 166203880 133186862 44335114 136788774 110675021 26998229 96278553 65249968 167772160
+@raw p1_start: &heap_start  p1_len: 0  p1_size:0
+@raw p2_start: &heap_start  p2_len: 0
+
+@raw L:0 LM1:-1 LP:0 N:0 NL2:0 RUIDX:0
+# [A, B, C]: size=L  <- interleaved
+# E: size=L
+# f1, f2, f3: size=N
+@raw T_FS: 3 T_BS: -3  T_BS_ADJ:-2
+@raw A:0 B:0 C:0 E:0 f1:0 f2:0 f3:0
+
+@raw 0 0 0 0 0
+
+heap_start:
