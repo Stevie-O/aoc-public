@@ -464,7 +464,7 @@ jt counter &loop
 # crscor(sig1, sig2)
 #
 
-@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,mmul,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
+@fn 0 crscor(sig1, sig2, label1, label2) local(scratch) global(f1,f2,L,LP,N,NL2,RUIDX,T_FS,T_BS_ADJ,T_BS,powers_of_2,dyads,specdens,ditsig, rescale, ru_p, ru_n, debug_xfrm, _trace_xfrm, label_specdens, label_ixfrm_interim, label_ixfrm, _trace_barcode)
 
 # ditsig(NL2, sig_data, sig_end, sig_str, RUTBL, out_ptr)
 @cpy NL2 ~1
@@ -538,7 +538,7 @@ add NL2 &dyads dyad_read_ptr
 #
 # NOTE: mutates spec1 in-place
 
-@fn 0 specdens(spec1, spec2) local(counter) global(N, mmul)
+@fn 0 specdens(spec1, spec2) local(counter, overflow) global(N, mred, PM1)
 
 @cpy N counter
 @cpy spec1 rp1
@@ -546,9 +546,9 @@ add NL2 &dyads dyad_read_ptr
 @cpy spec1 wp
 
 loop:
-@cpy rp1:*0 ~1
-@cpy rp2:*0 ~2
-@call &mmul
+mul rp1:*0 rp2:*0 ~1
+lt PM1 ~1 overflow
+@callt overflow &mred
 @cpy ~1 wp:*0
 
 add rp1 1 rp1
@@ -565,16 +565,16 @@ jt counter &loop
 #
 # NOTE: mutates sig in-place
 
-@fn 0 rescale(sig, scalar) local(counter) global(N, mmul)
+@fn 0 rescale(sig, scalar) local(counter, overflow) global(N, mred, PM1)
 
 @cpy N counter
 @cpy sig rp
 @cpy sig wp
 
 loop:
-@cpy rp:*0  ~1
-@cpy scalar ~2
-@call &mmul
+mul rp:*0 scalar ~1
+lt PM1 ~1 overflow
+@callt overflow &mred
 @cpy ~1 wp:*0
 
 add rp 1 rp
@@ -633,7 +633,7 @@ hlt
 # sgn: -1 if negative stride, 0 if positive stride
 @raw sig_fwd:0 sig_rev:0 sig_sgn:0
 
-@fn 0 _ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, os, oe, k, w, w1) global(powers_of_2, maddsub, mmul, sig_fwd, sig_rev, sig_sgn, printf, trace_ditsig_calls)
+@fn 0 _ditsig(NL2, sig_ptr, sig_end, sig_str, RUPTR, out_ptr) local(halfN, os, oe, k, w, w1, overflow) global(powers_of_2, maddsub, PM1, mred, sig_fwd, sig_rev, sig_sgn, printf, trace_ditsig_calls)
 
 jf trace_ditsig_calls &skip_trace
 @cpy &str_trace_fmt ~1
@@ -711,9 +711,10 @@ add i1_read_ptr halfN i2_read_ptr
 @cpy i1_read_ptr      i1_write_ptr
 @cpy i2_read_ptr      i2_write_ptr
 
-@cpy i2_read_ptr:*0 ~1
-@cpy w ~2
-@call &mmul
+mul i2_read_ptr:*0 w ~1
+lt PM1 ~1 overflow
+@callt overflow &mred
+
 @cpy i1_read_ptr:*0 ~2
 @call &maddsub
 @cpy ~1 i1_write_ptr:*0
@@ -721,9 +722,9 @@ add i1_read_ptr halfN i2_read_ptr
 
 add k 1 k
 @jge k halfN &auto__return
-@cpy w ~1
-@cpy w1 ~2
-@call &mmul
+mul w w1 ~1
+lt PM1 ~1 overflow
+@callt overflow &mred
 @cpy ~1 w
 @jmp &loop_k
 
@@ -735,82 +736,82 @@ add k 1 k
 #
 # hardwired for P=786433
 
-@fn 1 mred(a)
+@fn naked mred()
 
-lt 412317384703 a b19
+lt 412317384703 ~1 b19
 mul b19 -412317384704 b19
-add a b19:0 a
-lt 206158692351 a b18
+add ~1 b19:0 ~1
+lt 206158692351 ~1 b18
 mul b18 -206158692352 b18
-add a b18:0 a
-lt 103079346175 a b17
+add ~1 b18:0 ~1
+lt 103079346175 ~1 b17
 mul b17 -103079346176 b17
-add a b17:0 a
-lt 51539673087 a b16
+add ~1 b17:0 ~1
+lt 51539673087 ~1 b16
 mul b16 -51539673088 b16
-add a b16:0 a
-lt 25769836543 a b15
+add ~1 b16:0 ~1
+lt 25769836543 ~1 b15
 mul b15 -25769836544 b15
-add a b15:0 a
-lt 12884918271 a b14
+add ~1 b15:0 ~1
+lt 12884918271 ~1 b14
 mul b14 -12884918272 b14
-add a b14:0 a
-lt 6442459135 a b13
+add ~1 b14:0 ~1
+lt 6442459135 ~1 b13
 mul b13 -6442459136 b13
-add a b13:0 a
-lt 3221229567 a b12
+add ~1 b13:0 ~1
+lt 3221229567 ~1 b12
 mul b12 -3221229568 b12
-add a b12:0 a
-lt 1610614783 a b11
+add ~1 b12:0 ~1
+lt 1610614783 ~1 b11
 mul b11 -1610614784 b11
-add a b11:0 a
-lt 805307391 a b10
+add ~1 b11:0 ~1
+lt 805307391 ~1 b10
 mul b10 -805307392 b10
-add a b10:0 a
-lt 402653695 a b9
+add ~1 b10:0 ~1
+lt 402653695 ~1 b9
 mul b9 -402653696 b9
-add a b9:0 a
-lt 201326847 a b8
+add ~1 b9:0 ~1
+lt 201326847 ~1 b8
 mul b8 -201326848 b8
-add a b8:0 a
-lt 100663423 a b7
+add ~1 b8:0 ~1
+lt 100663423 ~1 b7
 mul b7 -100663424 b7
-add a b7:0 a
-lt 50331711 a b6
+add ~1 b7:0 ~1
+lt 50331711 ~1 b6
 mul b6 -50331712 b6
-add a b6:0 a
-lt 25165855 a b5
+add ~1 b6:0 ~1
+lt 25165855 ~1 b5
 mul b5 -25165856 b5
-add a b5:0 a
-lt 12582927 a b4
+add ~1 b5:0 ~1
+lt 12582927 ~1 b4
 mul b4 -12582928 b4
-add a b4:0 a
-lt 6291463 a b3
+add ~1 b4:0 ~1
+lt 6291463 ~1 b3
 mul b3 -6291464 b3
-add a b3:0 a
-lt 3145731 a b2
+add ~1 b3:0 ~1
+lt 3145731 ~1 b2
 mul b2 -3145732 b2
-add a b2:0 a
-lt 1572865 a b1
+add ~1 b2:0 ~1
+lt 1572865 ~1 b1
 mul b1 -1572866 b1
-add a b1:0 a
-lt 786432 a b0
+add ~1 b1:0 ~1
+lt 786432 ~1 b0
 mul b0 -786433 b0
-add a b0:0 return0
+add ~1 b0:0 ~1
 
+jf 0 ~0
 @endfn
-
 ###############################################################################
 #
 # mmul(a, b)
 
-@fn 1 mmul(a, b) global(P, mred)
-mul a b return0
-@jlt return0 P &auto__return
-@cpy return0 ~1
-@call &mred
-@cpy ~1 return0
-@endfn
+# @fn 1 mmul(a, b) global(P, mred)
+# mul a b return0
+# @jlt return0 P &auto__return
+# @cpy return0 ~1
+# @call &mred
+# @cpy ~1 return0
+# @endfn
 
 ###############################################################################
 #
