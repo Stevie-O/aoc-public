@@ -55,8 +55,8 @@ void Main()
 			);
 
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
-		WorkDir, "claude-test-cases.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day04.txt"
+		//WorkDir, "claude-test-cases.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
@@ -77,7 +77,7 @@ void Main()
 				Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"intcode-execlog.txt"), false, new UTF8Encoding(false))
 				);
 		//Console.WriteLine("PART 1");
-		RunUntilHalt(cpu, instruction_limit: 49_999_999);
+		RunUntilHalt(cpu, instruction_limit: 999_999_999);
 		/*
 		Console.WriteLine("-----------------");
 		cpu = cpu.Patch((1, 1));
