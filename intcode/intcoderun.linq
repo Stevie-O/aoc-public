@@ -18,6 +18,10 @@ string ReadFile(string path)
 }
 void Main(string[] argv)
 {
+	#if CMD
+	var writer = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+	Console.SetOut(writer);
+	#endif
 	if (argv.Length < 2)
 	{
 		Console.Error.WriteLine("Usage: lprun8 {0} file.intcode input.txt");

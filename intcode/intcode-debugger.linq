@@ -7,15 +7,15 @@
   <Namespace>System.Globalization</Namespace>
 </Query>
 
-const bool WRITE_EXECLOG = true;
+const bool WRITE_EXECLOG = false;
 const bool TRACE_INPUT = true;
-const bool TRACE_OUTPUT_INSCOUNT = true;
+const bool TRACE_OUTPUT_INSCOUNT = false;
 // output DLE values as literal strings rather than dumping them
-bool OutputLiterals = true;
+bool OutputLiterals = false;
 
 static string WorkDir;
 void Main()
-{
+	{
 	Util.NewProcess = true;
 	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day04");
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));
@@ -53,22 +53,17 @@ void Main()
 		cpu = cpu.Patch((3, 1), (4, 1)
 			, (7, 1)
 			);
-	//cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
-	//	cpu = cpu.Patch( (4, 1), (6, 1995), (7, 1));
 
 	var input_path = Path.Combine(
 		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
-		WorkDir, "example1a.txt"
+		WorkDir, "claude-test-cases.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
-	//var day22_prices = File.ReadAllText(Path.Combine(dir, "day22-prices.txt"));
-
-	//DebugDay22PatternMemory(cpu, day22_prices);
-	//return;
+	//puzzle_input = "abcdefgh";
 	
 	// printf takes AGES
-	cpu =cpu.Patch((4, 1));
+	//cpu =cpu.Patch((4, 1));
 
 	cpu = cpu.WithIO(new IntcodeInput(puzzle_input),
 		PrintOutput
@@ -82,7 +77,7 @@ void Main()
 				Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"intcode-execlog.txt"), false, new UTF8Encoding(false))
 				);
 		//Console.WriteLine("PART 1");
-		RunUntilHalt(cpu, instruction_limit: 0);
+		RunUntilHalt(cpu, instruction_limit: 49_999_999);
 		/*
 		Console.WriteLine("-----------------");
 		cpu = cpu.Patch((1, 1));

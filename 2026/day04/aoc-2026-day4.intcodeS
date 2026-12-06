@@ -1,12 +1,13 @@
 # TODO: optimize specdens
 
 jf 0 &start
-@raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:0
-@raw enable_part1:0 enable_part2:1 debug_crscor:1 debug_xfrm:1 debug_terms:1
+@raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
+@raw enable_part1:1 enable_part2:0 debug_crscor:0 debug_xfrm:0 debug_terms:0
 @raw trace_ditsig_calls:0  use_mask_specdens:0
-@raw debug_layout:1 
+@raw debug_layout:0
 start: rbo &auto__end
 rbo heap_size:0
+mul enable_part1 print_interim_answers print_interim_answers
 # weird compiler quirk: it accepts "rbo heap_size:1" but not "rbo heap_size: 1". odd.
 # ^^ the compiler (technically, assembler) is extremely useful but at some point I might need to replace it with something
 #    that uses a proper AST instead of simple regexes
@@ -340,7 +341,7 @@ _trace_barcode:
 
 @fn 1 scan_e() local(counter, ans) global(E,L,LM1,report_impossible)
 
-@cpy L counter
+@cpy LM1 counter
 add E LM1 rp
 @cpy -1 ans
 # *rp is d=0. let's give Jeremy Clockson's Glass Clock a miss. 
@@ -759,7 +760,7 @@ add acc w return0
 @fn 0 print_interim_answer(ans) global(printf, input_line)
 
 @cpy &str_interim_answer_fmt ~1
-add input_line -1 ~2
+add input_line 0 ~2
 @cpy ans ~3
 @call &printf
 
