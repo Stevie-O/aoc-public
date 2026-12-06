@@ -58,7 +58,7 @@ void Main()
 
 	var input_path = Path.Combine(
 		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day03.txt"
-		WorkDir, "example-Qr.txt"
+		WorkDir, "example1a.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);

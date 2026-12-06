@@ -235,7 +235,8 @@ sub compile {
       my $fnname = $1;
       die "\@endfn during unknown function $fnname" unless $functions{$fnname};
       my $auto_endfn = $label_prefix . 'auto__endfn';
-      $label_addr{$label_prefix . 'auto__return'} = scalar @compiled;
+      $label_addr{$label_prefix . 'auto__return'} = scalar @compiled
+        if $functions{$fnname}{stack_size};
       
       $label_prefix = "";
       %label_prefix_except = ();

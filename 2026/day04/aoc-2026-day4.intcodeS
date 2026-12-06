@@ -1,9 +1,9 @@
 # TODO: optimize specdens
 
 jf 0 &start
-@raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:1
-@raw enable_part1:1 enable_part2:0 debug_crscor:1 debug_xfrm:1 debug_terms:1
-@raw trace_ditsig_calls:1  use_mask_specdens:0
+@raw raw_output: 0 use_dle:1 strict_input_validation:0 print_interim_answers:0
+@raw enable_part1:0 enable_part2:1 debug_crscor:1 debug_xfrm:1 debug_terms:1
+@raw trace_ditsig_calls:0  use_mask_specdens:0
 @raw debug_layout:1 
 start: rbo &auto__end
 rbo heap_size:0
@@ -181,6 +181,8 @@ add A 1 C
 rbo 1
 @call &compute_n
 mul L T_FS scratch
+# skip over the stack entries this routine is using
+add scratch &auto__stack_size scratch
 add B scratch:0 E
 mul N 3 work_heap_size
 add work_heap_size L work_heap_size
@@ -336,11 +338,12 @@ _trace_barcode:
 # scan_e()
 #
 
-@fn 1 scan_e() local(counter, ans) global(E,L,report_impossible)
+@fn 1 scan_e() local(counter, ans) global(E,L,LM1,report_impossible)
 
 @cpy L counter
-add E L rp
+add E LM1 rp
 @cpy -1 ans
+# *rp is d=0. let's give Jeremy Clockson's Glass Clock a miss. 
 add rp -1 rp
 
 loop:
@@ -360,11 +363,13 @@ add rp2 ans rp2
 
 nope:
 # nope!
-add rp 1 rp
+add rp -1 rp
 add ans -1 ans
 add counter -1 counter
 jt counter &loop
-jf counter &report_impossible
+# if counter reaches 0, the only valid period is L
+#jf counter &report_impossible
+@reference report_impossible
 
 success:
 mul ans -1 return0
@@ -660,10 +665,6 @@ add out_ptr halfN k0_o_read_ptr
 @cpy w1 w
 @cpy 1 k
 
-# the thing I need most out of the compiler is an easy way to throw **strings** into the middle of the code
-out 16
-out w
-
 loop_k:
 add out_ptr     k     i1_read_ptr
 add i1_read_ptr halfN i2_read_ptr
@@ -684,8 +685,6 @@ add k 1 k
 @cpy w1 ~2
 @call &mmul
 @cpy ~1 w
-out 16
-out w
 @jmp &loop_k
 
 @endfn
