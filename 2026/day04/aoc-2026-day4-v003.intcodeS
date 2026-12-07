@@ -122,29 +122,29 @@ add input_line 1 input_line
 @jmp &compute_part1
 
 got_r:
-@cpy 1 ~0
+@cpy 0 ~0
 @jmp &process_symbol
 got_o:
-@cpy 2 ~0
+@cpy 1 ~0
 @jmp &process_symbol
 got_y:
-@cpy 3 ~0
+@cpy 2 ~0
 @jmp &process_symbol
 got_g:
-@cpy 4 ~0
+@cpy 3 ~0
 @jmp &process_symbol
 got_b:
-@cpy 5 ~0
+@cpy 4 ~0
 @jmp &process_symbol
 got_v:
-@cpy 6 ~0
+@cpy 5 ~0
 @jmp &process_symbol
 
 got_symbol:
 add in_ch -'?' ~0
 process_symbol:
 mul ~0 ~0 ~1
-lt 0 ~1 ~2
+lt '?' in_ch ~2
 rbo T_FS
 @jmp &read_barcode
 
