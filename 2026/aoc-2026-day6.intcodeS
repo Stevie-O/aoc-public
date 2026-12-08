@@ -1,0 +1,1270 @@
+jf 0 &start
+@raw raw_output: 0 use_dle:1
+@raw canon_x1:47  canon_y1:30
+@raw canon_x2:29  canon_y2:59
+@raw canon_x3:56  canon_y3:35
+start: rbo &heap_start
+
+####################################################
+#
+# AOC 2026 Day 6 Intcode Solver (both parts)
+#
+# (Compared to day 4 this is a walk in the park.)
+#
+# Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
+#
+# WARNING: Not very robust against non-conforming inputs.
+#
+# Features:
+#
+# - Solves both parts
+# - No hard limit on input size
+#
+# Limitations:
+# - The range of IDs used must be contiguous and start with 1, i.e.
+# - There must be at least 9 IDs
+#
+# All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
+# of the input, where they are strictly forbidden.
+#
+# Since the input size is indeterminate, EOF must be reported via any of these means:
+#
+# - A blank line
+# - 0x00 (ASCII NUL)
+# - 0x1A (Ctrl-Z, ASCII SB; MS-DOS or CPM end-of-file indicator)
+# - 0x04 (Ctrl-D, ASCII EOT; Default EOF replacement character on *nix-style TTY drivers)
+# - a negative number (`EOF` constant returned by `fgetc`, `getc`, or `getchar`; see `stdio.h`)
+
+##########################
+#
+# EXECUTION OPTIONS BLOCK - Memory addresses 4-13
+#
+# [4]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
+# [5]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
+#                             This flag will normally have no effect unless RawOutput is enabled.
+#
+#  [6] [7]  Canonical X( 6)- and Y( 7)- coordinates for ID 1
+#  [8] [9]  Canonical X( 8)- and Y( 9)- coordinates for ID 2
+# [10][11]  Canonical X(10)- and Y(11)- coordinates for ID 3
+
+# prepare for future math
+mul canon_x1 -1 scratch
+add canon_x2 scratch canon_dx2
+add canon_x3 scratch canon_dx3
+mul canon_y1 -1 scratch
+add canon_y2 scratch canon_dy2
+add canon_y3 scratch canon_dy3
+
+#############################################################################
+#
+# Read puzzle input
+#
+
+read_next_line:
+
+# read:
+#   - an integer terminated by '-', or
+#   - a blank line/immediate EOF
+@cpy '-' ~1
+@cpy 0 ~2
+@cpy 1 ~3
+@cpy -1 ~4
+@call &read_nonnegative_integer_checked
+@jlt ~1 1 &input_complete
+@call &ensure_node_exists
+
+@cpy ~1 current_node_id
+
+read_next_link:
+
+# read an integer terminated by ',' or a newline
+@cpy ',' ~1
+@cpy 0 ~2
+@cpy -1 ~3
+@cpy -1 ~4
+@call &read_nonnegative_integer_checked
+@cpy ~2 link_read_status
+@call &ensure_node_exists
+
+@cpy current_node_id ~2
+@call &add_links
+
+@jeq link_read_status  1 &read_next_link
+@jeq link_read_status -1 &read_next_line
+# must be EOF
+
+input_complete:
+
+@cpy 0 ~0
+
+rbo NODE_STRIDE
+add heap_size 8 heap_size
+add heap_size_inv -8 heap_size_inv
+
+@call &init_grid
+
+@call &build_grid
+
+#############################################################################
+#
+#     Compute part 1
+
+@call &compute_part1
+@cpy &str_part1_answer_fmt ~1
+@cpy part1_answer ~2
+@call &printf
+
+
+#############################################################################
+#
+# Solve part 2 (this is a doozy)
+#
+
+compute_part2:
+@cpy p2_start ~1
+@cpy p2_len ~2
+@callt enable_part2 &solve_barcode
+@cpy ~1 part2_answer
+
+#############################################################################
+#
+# Print answers and halt
+#
+
+jf enable_part1 &skip_part1_print
+skip_part1_print:
+
+jf enable_part2 &skip_part2_print
+@cpy &str_part2_answer_fmt ~1
+@cpy part2_answer ~2
+@call &printf
+skip_part2_print:
+
+hlt
+
+###############################################################################
+#
+# init_grid()
+#
+# Initialize the grid, running some checks along the way
+
+@fn naked init_grid() global(report_too_few_nodes, report_missing_nodes, find_grid_size, num_nodes, max_node_id, grid, heap_start, heap_size, heap_size_inv, NODE_STRIDE)
+
+@cpy ~0 retaddr
+@jne num_nodes max_node_id &report_missing_nodes
+@jlt num_nodes 9  &report_too_few_nodes
+
+# allocate grid from heap
+add heap_start heap_size grid
+add heap_size num_nodes heap_size
+mul num_nodes -1 num_nodes_neg
+add heap_size_inv num_nodes_neg:0 heap_size_inv
+rbo num_nodes
+
+@call &find_grid_size
+
+jf 0 retaddr:0
+@endfn
+
+###############################################################################
+#
+# find_grid_size()
+#
+# Find the size of the grid (it must be square)
+
+@fn 0 find_grid_size() local(grid_size, delta, is_even) global(report_grid_not_odd_square, num_nodes, grid_dim, grid_center)
+
+@cpy 0 grid_dim
+@cpy 0 grid_size
+@cpy 1 delta
+@cpy 1 is_even
+@cpy 0 grid_center
+
+# O(n^0.5)
+loop:
+add grid_dim 1 grid_dim
+add grid_size delta grid_size
+add delta 2 delta
+eq is_even 0 is_even
+add grid_center is_even grid_center
+@jlt grid_size num_nodes &loop
+
+jt is_even &report_grid_not_odd_square
+@jne grid_size num_nodes &report_grid_not_odd_square
+
+@endfn
+
+###############################################################################
+#
+# read_cell_link_count(id)
+#
+# gets the number of links of the specified cell ID
+
+@fn naked read_cell_link_count(id) global(node_table, NODE_STRIDE)
+mul id NODE_STRIDE ptr
+add ptr node_table ptr
+@cpy ptr:*0 ~1
+jf 0 ~0
+@endfn
+
+###############################################################################
+#
+# read_cell_links(id)
+#
+# Read the specified cell ID
+# returns: num_links, l1, l2, l3, l4
+#          ~1         ~2  ~3  ~4  ~5
+
+@fn 5 read_cell_links(id) local(ptr) global(node_table, NODE_STRIDE)
+@cpy seek &seek_id
+mul id NODE_STRIDE ptr
+add ptr node_table rlc
+add rlc 1 rl1
+add rlc 2 rl2
+add rlc 3 rl3
+add rlc 4 rl4
+@cpy rlc:*0 return0
+@cpy rl1:*0 return1
+@cpy rl2:*0 return2
+@cpy rl3:*0 return3
+@cpy rl4:*0 return4
+@endfn
+
+###############################################################################
+#
+# is_cell_linked_to(id, seek)
+
+@fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+mul id NODE_STRIDE ptr
+add ptr node_table rlc
+add rlc 1 rlp
+@cpy rlc:*0 lc
+jf lc &trash
+
+loop:
+eq rlp:*0 seek return0
+jt return0 &auto__return
+add rlp 1 rlp
+add lc -1 lc
+jt lc &loop
+@return
+
+trash:
+@cpy lc ~2
+@cpy id ~3
+@jmp &report_invalid_grid_structure_1
+@endfn
+
+###############################################################################
+#
+# read_cell_links_ex(id, seek)
+#
+# Read the specified cell ID and scan to see if links to the specified node
+# returns: num_links, l1, l2, l3, l4, found
+#          ~1         ~2  ~3  ~4  ~5, ~6
+
+@fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
+@cpy seek &seek_id
+mul id NODE_STRIDE ptr
+add ptr node_table rlc
+add rlc 1 rl1
+add rlc 2 rl2
+add rlc 3 rl3
+add rlc 4 rl4
+@cpy rlc:*0 return0
+@cpy rl1:*0 return1
+@cpy rl2:*0 return2
+@cpy rl3:*0 return3
+@cpy rl4:*0 return4
+# TODO: figure out if this is fewer instructions than an indirection-based dispatch table
+mul return0 -7 ptr
+add ptr 28 ptr
+add ptr &dispatch ~0
+# return0=4: displacement 28-28=0
+# return0=3: displacement 28-21=7
+# return0=2: displacement 28-14-14
+# return0=1: displacement 28- 7=21
+jf 0 ~0
+dispatch:
+# eq  instruction is 4 words: opcode, arg1, arg2, dest
+# jmp instruction is 3 words: opcode, arg, target
+#0
+eq return4 seek_id return5
+jt return5 &auto__return
+#7
+eq return3 seek_id return5
+jt return5 &auto__return
+#14
+eq return2 seek_id return5
+jt return5 &auto__return
+#21
+eq return1 seek_id return5
+@endfn
+
+###############################################################################
+#
+# write_cell_coords(id, row, col)
+#
+# Sets the coordinates for the specified cell
+
+@fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y)
+mul id NODE_STRIDE ptr
+add ptr node_table ptr
+add ptr NODE_FIELD_X xwp
+add ptr NODE_FIELD_Y ywp
+@cpy row ywp:*0
+@cpy col xwp:*0
+@endfn
+
+###############################################################################
+#
+# read_grid_id(row, col)
+#
+# read the grid at the specified location
+
+@fn 1 read_grid_id(row, col) local(ptr) global(grid, grid_dim)
+mul row grid_dim ptr
+add ptr col ptr
+add grid ptr read_ptr
+@cpy read_ptr:*0 return0
+@endfn
+
+###############################################################################
+#
+# sort2(a, b)
+# returns with a <= b
+#
+@fn naked sort2()
+@jle ~1 ~2 ~0
+@cpy ~1 tmp
+@cpy ~2 ~1
+@cpy tmp:0 ~2
+jf 0 ~0
+@endfn
+
+###############################################################################
+#
+# find_s_e_nodes(id, n_adj1, n_adj2)
+#
+# Find nodes adjacent to @id but skip over n_adj1 or n_adj2,
+# (which are assumed to be known-adjacent nodes that we've already located)
+#   
+#   returns:
+#       ~1 = number of nodes
+#       ~2 = first (if there's any)
+#       ~3 = second (if there's a second)
+
+@fn 5 find_s_e_nodes(id, _n_adj1, _n_adj2) local(lc, found_link, n_adj1, n_adj2, retid1, retid2, scratch) global(read_cell_links, report_invalid_grid_structure_1, node_table, NODE_STRIDE)
+# these aren't referenced by name
+@reference return2 return3 return4
+# return0, return1, and return2 are aliased with id, _n_adj1, and _n_adj2
+# so we have to save the latter two before writing to returnX
+@cpy _n_adj1 n_adj1
+@cpy _n_adj2 n_adj2
+mul id NODE_STRIDE ptr
+add ptr node_table rlc
+@cpy rlc:*0 lc
+jt lc &valid_data
+
+# well, that's not good. wtf?
+add lc 1 ~2
+@cpy id ~3
+@jmp &report_invalid_grid_structure_1
+
+valid_data:
+@cpy 0 return0
+add rlc 1 rlp
+@cpy &return1 rwp
+
+loop_read_link:
+@cpy rlp:*0 rwp:return1
+@jeq found_link n_adj1 &next_read_link
+@jeq found_link n_adj2 &next_read_link
+# link found!
+add return0 1 return0
+add rwp 1 rwp
+next_read_link:
+add rlp 1 rlp
+add lc -1 lc
+jt lc &loop_read_link
+@endfn
+
+###############################################################################
+#
+# build_grid()
+#
+# Build the grid.
+
+@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, n_ne, c_adj, n_adj, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nextcol1, scratch, nid, cell_link_count, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to)
+
+# prep the first row
+
+@call &find_corner
+@cpy ~1 nid
+@cpy 0 ~2
+@cpy 0 ~3
+@call &write_cell_coords
+@cpy nid ~1
+@call &read_cell_links
+@cpy ~2 n_e
+@cpy ~3 n_s
+@cpy n_e ~1
+@cpy 0 ~2
+@cpy 1 ~3
+@call &write_cell_coords
+@cpy n_s ~1
+@cpy 1 ~2
+@cpy 0 ~3
+@call &write_cell_coords
+
+@cpy grid write_00_ptr
+add grid 1 write_01_ptr
+add grid grid_dim write_10_ptr
+@cpy nid write_00_ptr:*0
+@cpy n_e write_01_ptr:*0
+@cpy n_s write_10_ptr:*0
+add write_01_ptr 1 write_east_grid_ptr
+add write_10_ptr 1 write_south_grid_ptr
+
+add grid_dim -1 dim_limit
+@cpy 0 r
+@cpy 0 prevcol0
+@cpy 0 prevcol1
+@cpy nid curcol0
+@cpy n_e curcol1
+@cpy n_s nextcol0
+
+@jmp &process_row
+
+loop_r:
+# =====================================================================================
+
+@cpy curcol0 prevcol0
+@cpy curcol1 prevcol1
+@cpy nextcol0 curcol0
+#@cpy nextcol1 curcol1
+
+# prep the current row
+# note that, if we're here, r>0 *and* this current row is actually filled out
+# what we're doing for this row is to fill out data for the *next* row.
+
+@cpy &nextcol0 ~1
+@cpy prevcol0 ~2
+@cpy curcol1  ~3
+@call &find_s_e_nodes
+# sanity check
+jf ~1 abort_2
+
+@cpy ~2 n_s
+@cpy n_s ~1
+add  r 1 ~2
+@cpy 0   ~3
+@call &write_cell_coords
+
+# n_s will be the new column 0 at the beginning of the next loop
+@cpy n_s nextcol0
+
+# i do not have enough neurotransmitters for this. ugh.
+process_row:
+
+@cpy 1 c
+# we already know the node to the north, the node to the west, and the current node
+@cpy prevcol1 n_n
+@cpy curcol0  n_w
+@cpy curcol1  nid
+
+loop_c:
+# -----------------------------------------------------------------------------------------
+# nid is the current cell, at (r, c)
+
+# read adjacent cells
+@cpy nid ~1
+@cpy n_w ~2
+@cpy n_n ~3
+@call &find_s_e_nodes
+
+@jlt c dim_limit not_last_column
+# the last column should produce exactly 1 cell: to the south
+@jne ~1 1 &abort_1
+@cpy ~2 n_s
+@cpy  0 n_e
+@jmp &solved_e_s_links
+
+not_last_column:
+@cpy ~1 c_adj
+@cpy ~2 n_adj1
+@cpy ~3 n_adj2
+jt r &nlc_and_nfr
+# Okay, this is not the last column, but it's the first row.
+# this means that the grid cell to the south has 4 links, while
+# the grid cell to the east has 3 links.
+@cpy n_adj1 ~1
+@call &read_cell_link_count
+@jeq ~1 3 s_is_1
+s_is_2:
+@cpy n_adj1 n_e
+@cpy n_adj2 n_s
+@jmp &solved_e_s_links
+
+nlc_and_nfr:
+# 
+
+# this one's the biggest pain.
+# first, read the northeast node
+add r -1 ~1
+add c  1 ~2
+@call &read_grid_id
+@cpy ~1 n_ne
+
+# see if node n_adj1 is linked to n_ne
+@cpy n_adj1 ~1
+@cpy n_ne ~2
+@call &is_cell_linked_to
+jt ~1 &s_is_2
+s_is_1:
+@cpy n_adj1 n_s
+@cpy n_adj2 n_e
+solved_e_s_links:
+
+# Okay! We now know which link is EAST and which link is SOUTH
+jt r &skip_writing_east
+# this is the first row. we're flying by the seat of our pants,
+# and we're building those pants while we're airborne.
+#
+# I might have my metaphors confused.
+#
+# The point is, we need to write the east node into the grid.
+# write the grid that's there...
+
+@cpy n_e write_east_grid_ptr:*0
+add write_east_grid_ptr 1 write_east_grid_ptr
+
+@cpy n_e ~1
+@cpy r ~2
+add c 1 ~3
+@call &write_cell_coords
+
+skip_writing_east:
+
+@cpy n_s write_south_grid_ptr:*0
+add write_south_grid_ptr 1 write_south_grid_ptr
+
+@cpy n_s ~1
+add r 1 ~2
+@cpy c ~3
+@call &write_cell_coords
+
+# go to the next column
+add c 1 c
+# shift: nid n_e => n_w nid
+@cpy n_e n_w
+@cpy n_e nid
+# the cell at n_ne is now north of us
+@cpy n_ne n_n
+# if there is one, anyway
+@jlt c grid_dim &next_c
+
+# okay, there's no next column. then we go to the next row.
+add r 1 r
+# unless we shouldn't
+@jeq r dim_limit &bail
+
+# okay, we need to read curcol1 from (r, 1)
+# everything else is set up for us
+
+@cpy r ~1
+@cpy 1 ~2
+@call &read_grid_id
+@cpy ~2 curcol1
+
+
+@return
+abort_2:
+@cpy 2 ~1
+abort_1:
+# DANGER, WILL ROBINSON! DANGER!
+add ~1 1 ~2
+@cpy nid ~3
+@jmp &report_invalid_grid_structure_1
+@endfn
+
+
+
+######################################################
+#
+# ensure_node_exists(new_max_node_id)
+#
+# if the supplied node ID is greater than the current maximum, expands the 
+# node_table array to make it fit.
+#
+# NOTE: this will change the RB out from under you!
+# it only preserves ~1
+
+@fn naked ensure_node_exists() global(max_node_id,NODE_STRIDE,NODE_STRIDE_REV,heap_size,heap_size_inv)
+
+lt max_node_id ~1 expansion_needed
+jf expansion_needed:0 ~0
+
+@cpy ~0 retaddr
+@cpy ~1 new_node_id
+#@cpy ~2 save_read_status
+
+# Okay, we've got a bit of a problem here, then: We have a dirty stack.
+# I haven't done the full static analysis, but I think we might have as many as 10-12 dirty
+# Clear out ~0, ~8, and ~16 to be safe -- these correspond to the "number of links" field.
+# everything else can be left dirty.
+@cpy 0 ~0
+@cpy 0 ~8
+@cpy 0 ~16
+@cpy 0 ~24
+@cpy 0 ~32
+mul max_node_id -1 acc
+add new_node_id acc:0 delta
+mul delta:0 NODE_STRIDE_REV delta
+add heap_size_inv delta:0 heap_size_inv
+mul delta -1 delta
+add heap_size     delta   heap_size
+rbo heap_size
+@cpy new_node_id:0 max_node_id
+@cpy new_node_id ~1
+#@cpy save_read_status:0 ~2
+jf 0 retaddr:&what
+crash:
+hlt
+
+@endfn
+
+###############################################################################
+#
+# add_links(a, b)
+#
+# Link two nodes by their IDs
+
+@fn 0 add_links(a, b) global(add_link)
+
+@cpy a ~1
+@cpy b ~2
+@call &add_link
+@cpy b ~1
+@cpy a ~2
+@call &add_link
+
+@endfn
+
+###############################################################################
+#
+# add_link(a, b)
+#
+# Add b to a's list of adjacent nodes
+
+@fn 0 add_link(a, b) local(a_scaled, link_count) global(add_link, node_table, NODE_STRIDE, report_too_many_links, num_nodes)
+mul a NODE_STRIDE a_scaled
+add node_table a_scaled lc_read_ptr
+@cpy lc_read_ptr:*0 link_count
+jt link_count &already_counted
+# this node has never been visited before
+add num_nodes 1 num_nodes
+@jmp &endif
+already_counted:
+@cpy a ~2
+@jge link_count 4 &report_too_many_links
+endif:
+
+@cpy lc_read_ptr lc_write_ptr
+add lc_read_ptr link_count link_write_ptr
+@cpy b link_write_ptr:*0
+add link_count 1 lc_write_ptr:*0
+
+@endfn
+
+###############################################################################
+#
+# find_corner()
+#
+# return the ID of a corner node.
+
+@fn 1 find_corner() local(link_count, next_id) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+
+@cpy 1 return0
+add node_table NODE_STRIDE read_ptr
+
+loop:
+@cpy read_ptr:*0 link_count
+@jlt link_count 3 &found_it
+add read_ptr NODE_STRIDE read_ptr
+add return0 1 return0
+@jmp &loop
+
+found_it:
+@jeq link_count 2 &auto__return
+# code 1: No node has exactly 2 edges
+# code 2: A node exists with exactly 1 link
+add link_count 1 ~2
+@cpy return0 ~3
+@jmp &report_invalid_grid_structure_1
+
+@endfn
+
+#############################################################################
+#
+# Read a nonnegative integer from input.
+#
+# Return values:
+#    ~1 - the value that was read, -or- 0 if no digits were read
+#    ~2 - the number of digits that were read
+#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
+#
+# Revision history:
+# - Version 20251227-0001:
+#   Most inputs are digits, so check for >= '0' FIRST.
+#   This increases the size of the program slightly, but it reduces the number of instructions that
+#   must be executed for each digit by 6.  That adds up a *lot*
+# - Initial version: 
+#    I didn't think to keep track of it
+
+@fn 3 read_nonnegative_integer() local(acc, digit_count, ch) global(pending_newline, input_line, input_column)
+
+@cpy 0 acc
+@cpy 0 digit_count
+
+# if the last read terminated in '\n', increment the line number and reset the column
+jf pending_newline &read_loop
+@cpy 0 pending_newline
+add input_line 1 input_line
+@cpy 0 input_column
+
+read_loop:
+in ch
+@jge ch '0' &probably_digit
+@jeq ch '\r' &read_loop
+@jle ch 4 &handle_eof
+@jeq ch 26 &handle_eof
+add input_column 1 input_column
+@jmp &terminate
+probably_digit:
+add input_column 1 input_column
+@jgt ch '9' &terminate
+add digit_count 1 digit_count
+add ch -'0' ch
+mul acc 10 acc
+add acc ch acc
+@jmp &read_loop
+
+handle_eof:
+@cpy 0 ch
+
+terminate:
+# if we stopped because of a newline, set things up so we'll increment the line number and reset the column number on the next read
+# not only is doing it that way slightly easier, it means that error messages caused by an unexpected newline won't be reported
+# against the wrong line
+eq ch '\n' pending_newline
+
+# with no parameters:
+# 	acc and return0 are aliased
+#   digit_count and return1 are aliased
+#   ch and return2 are aliased
+#
+# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
+# in the code.
+
+@reference return0 return1 return2
+
+@endfn
+
+############################################################################################
+# output.lib
+# version 20251205-0001
+
+############################################################################################
+#
+#  output_integer(value)
+#
+# in ASCII mode, prints value in ASCII
+# in raw mode, outputs value directly
+# if raw mode is enabled and use_dle is on, raw values are prefixed with 0x10 (DLE)
+
+@fn 0 output_integer(value) global(print_decimal, raw_output, use_dle)
+
+jt raw_output &do_raw_output
+# this works ONLY when both routines have the same number of locals+parameters
+# UPDATE: tail-call doesn't actually work correctly because the relative base register (i.e. stack pointer) isn't adjusted correctly.
+@cpy value ~1
+@cpy &no_raw_output ~0
+@jmp &print_decimal
+
+do_raw_output:
+
+jf use_dle &no_dle
+out 16
+no_dle:
+out value
+
+no_raw_output:
+
+@endfn
+
+# print possibly-negative decimal number
+print_decimal:
+lt ~1 0 _print_decimal_is_negative
+jf _print_decimal_is_negative:0 &print_nonnegative_decimal
+out '-'
+mul ~1 -1 ~1
+# fall through to print_nonnegative_decimal
+
+# print nonnegative decimal number (negative numbers will not be printed)
+# changing this to support negatives would be easy but I don't need it
+@fn 0 print_nonnegative_decimal(n) global(print_next_decimal_digit)
+jf n &print_zero
+@cpy n ~1
+@cpy 1 ~2
+@call &print_next_decimal_digit
+@jmp &exitfun
+print_zero: out '0'
+exitfun:
+@endfn
+
+@fn 1 print_next_decimal_digit(n, mask) local(dig, negmask)
+
+# PRECONDITIONS: n >= mask, mask is a power of 10
+# POSTCONDITIONS: upon return, ~1 has all powers of 10 greater than mask removed
+
+@cpy n ~1
+@jlt n mask &exitfn
+
+mul mask 10 ~2
+@call &print_next_decimal_digit
+@cpy ~1 n
+
+mul mask -1 negmask
+@cpy '0' dig
+compute_digit:
+@jlt n mask &done_compute_digit
+add dig 1 dig
+add n negmask n
+@jmp &compute_digit
+done_compute_digit:
+
+out dig
+
+exitfn:
+@cpy n return0
+@endfn
+
+
+# GOTCHA: return parameters and incoming arguments share stack space, so be careful
+
+#########################################################
+#
+# print_string(&str)
+
+@fn 0 print_string(string_address) local(strlen, tmpchar)
+
+@cpy string_address read_strlen
+add read_strlen:*0 0 strlen
+add 1 string_address string_reader
+message_print_loop:
+add string_reader:*0 0 tmpchar
+add string_reader 1 string_reader
+out tmpchar
+add strlen -1 strlen
+jt strlen &message_print_loop
+
+@endfn
+
+#########################################################
+#
+# printf(&str, ...)
+#
+# TODO: experiment with using NUL-terminated strings instead.
+
+@fn 0 printf(format_string, arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14, arg15) global(output_integer)
+
+@reference arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15
+@cpy 0 arg_shift
+@cpy format_string read_length_ptr
+@cpy read_length_ptr:*0 format_string_length
+jf format_string_length:0 &exit_fn
+add format_string 1 read_string_ptr
+
+process_next_char:
+@cpy read_string_ptr:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &process_format
+out next_char:0
+@jmp &advance_loop
+process_format:
+@cpy read_string_ptr read_string_ptr2
+@cpy read_string_ptr2:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &format_literal_percent
+@jeq next_char 'c' &format_char
+@jeq next_char 'C' &format_printable_char
+# assume %d by default
+
+format_integer:
+@cpy arg0 ~1
+@call &output_integer
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+format_literal_percent:
+out '%'
+@jmp &advance_loop
+
+format_printable_char:
+@jge arg0 32 &format_char
+out '\\'
+@jeq arg0 '\n' &escape_n
+@jeq arg0 '\r' &escape_r
+@jeq arg0 0 &escape_0
+@jeq arg0 '\t' &escape_t
+out '\\'
+out 'd'
+@jmp &format_integer
+escape_n:
+@cpy 'n' arg0
+@jmp &format_char
+escape_r:
+@cpy 'r' arg0
+@jmp &format_char
+escape_0:
+@cpy '0' arg0
+@jmp &format_char
+escape_t:
+@cpy 't' arg0
+@jmp &format_char
+
+format_char:
+out arg0
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+advance_loop:
+jt format_string_length &process_next_char
+
+exit_fn:
+rbo arg_shift:0
+@endfn
+
+#####################################
+#
+# error routines. call with @jmp, not @call (well, @call is fine, but it's a waste)
+
+####################################
+#
+# assertion_failed()
+#
+# Print out "Error: Assertion failed on line <line number>" and halt.
+
+assertion_failed:
+@cpy &str_assertion_failed_fmt ~1
+@cpy assertion_failed_line:0 ~2
+@jmp &printf_error_and_die
+
+#####################################
+#
+# print_error_and_die(&str_message)
+#
+# Outputs "Error: " followed by the supplied message, then halts.
+#
+
+print_error_and_die:
+rbo 2
+@cpy &str_error ~1
+@call &print_string
+rbo -2
+# fall through to print_and_die
+@reference print_and_die
+
+#####################################
+#
+# print_and_die(&str_message)
+#
+# Outputs the supplied message, then halts.
+
+print_and_die:
+@call &print_string
+hlt
+
+#####################################
+#
+# printf_error_and_die(&str_format, ...)
+#
+# Outputs "Error: " followed by the formatted message, then halts.
+
+printf_error_and_die:
+# move the stack pointer far, far away so we don't trash the incoming parameters
+rbo 100
+@cpy &str_error ~1
+@call &print_string
+rbo -100
+# fall through to print_and_die
+@reference printf_and_die
+
+#####################################
+#
+# printf_and_die(&str_format, ...)
+#
+# Outputs the formatted message, then halts.
+
+printf_and_die:
+@call &printf
+hlt
+
+############################################################################################
+# input.lib
+# version 20251227-0001
+
+#############################################################################
+#
+# read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode)
+#
+# Read a nonnegative integer from stdin, doing additional validation
+#
+# expected_terminator (~1): the character that is expected to terminate the number
+# empty_mode          (~2): behavior if no characters are read
+#       0 = zero-length input is invalid. even if the expected terminator is read, it counts as unexpected.
+#       1 = zero-length input is valid, the returned value is zero
+# newline_mode        (~2): behavior if terminated by '\n'
+#       set to -1 if expected_terminator is '\n' and eof_mode is -1
+#       0 = newline is invalid and will be treated as any other invalid character
+#       1 = newline is valid if and only if it was the only character read
+#      -1 = newline is a valid alternate to expected_terminator
+# eof_mode            (~3): behavior if terminated by EOF
+#      -1 = treat EOF as newline
+#       0 = EOF is invalid and will generate an "unexpected EOF"
+#       1 = EOF is valid if it was read immediately
+#
+# Return values:
+#       ~1 = the value that was read (or 0 if no digits were read, but the read was still considered successful)
+#       ~2 = 1 if a value was successfully read
+#            0 if a blank input was successfully read (if empty_mode=0, this can only happen if newline_mode=1 or eof_mode=0 and we got newline/EOF)
+#           -1 if a value was successfully read and terminated by a newline instead of expected_terminator
+#           -2 if a value was successfully read and terminated by an EOF instead of expected_terminator
+
+@fn 2 read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode) local(status) global(read_nonnegative_integer, report_unexpected_character, report_unexpected_eof)
+
+@call &read_nonnegative_integer
+# set status to 1 if we read a value, else 0
+lt 0 ~2 status
+@jeq ~3 expected_terminator &got_expected_terminator
+@jeq ~3 '\n' &got_newline
+jf ~3 &got_eof
+# we didn't get the expected terminator, a newline, *or* EOF. bail.
+@jmp &report_unexpected_character
+
+got_expected_terminator:
+# if empty_mode is 1, we always accept the expected terminator
+jt empty_mode &exit_fn
+# if empty_mode is 0, we accept only if we read a value
+jt status &exit_fn
+@jmp &report_unexpected_character
+
+got_eof:
+# if eof_mode is 0, eof is unexpected
+jf eof_mode &report_unexpected_eof
+# if eof_mode is -1, eof is treated like a newline
+@jlt eof_mode 0 &got_newline
+# if eof_mode is 1, eof is valid only if we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_eof
+
+got_newline:
+# if newline_mode is 0, treat it as an invalid character
+jf newline_mode &report_unexpected_character
+jf status &no_adjust_status
+eq ~3 0 actually_eof
+add status actually_eof:0 status
+mul status -1 status
+no_adjust_status:
+# if newline_mode is -1, it acts like expected_terminator
+@jlt newline_mode 0 &got_expected_terminator
+# otherwise, newline_mode is 1, and it's only valid when we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_character
+
+exit_fn:
+@cpy ~1 return0
+@cpy status return1
+
+@endfn
+
+############################################################################################
+# input.lib
+# version 20251227-0001
+
+# 0-based line and column number for stdin
+# pending_newline is 1 if a previous input operation saw a newline
+@raw pending_newline: 0 input_line: 0 input_column: 0
+
+#############################################################################
+#
+# Read a nonnegative integer from input.
+#
+# Return values:
+#    ~1 - the value that was read, -or- 0 if no digits were read
+#    ~2 - the number of digits that were read
+#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
+#
+# Revision history:
+# - Version 20251227-0001:
+#   Most inputs are digits, so check for >= '0' FIRST.
+#   This increases the size of the program slightly, but it reduces the number of instructions that
+#   must be executed for each digit by 6.  That adds up a *lot*
+# - Initial version: 
+#    I didn't think to keep track of it
+
+@fn 3 read_nonnegative_integer() local(acc, digit_count, ch) global(pending_newline, input_line, input_column)
+
+@cpy 0 acc
+@cpy 0 digit_count
+
+# if the last read terminated in '\n', increment the line number and reset the column
+jf pending_newline &read_loop
+@cpy 0 pending_newline
+add input_line 1 input_line
+@cpy 0 input_column
+
+read_loop:
+in ch
+@jge ch '0' &probably_digit
+@jeq ch '\r' &read_loop
+@jle ch 4 &handle_eof
+@jeq ch 26 &handle_eof
+add input_column 1 input_column
+@jmp &terminate
+probably_digit:
+add input_column 1 input_column
+@jgt ch '9' &terminate
+add digit_count 1 digit_count
+add ch -'0' ch
+mul acc 10 acc
+add acc ch acc
+@jmp &read_loop
+
+handle_eof:
+@cpy 0 ch
+
+terminate:
+# if we stopped because of a newline, set things up so we'll increment the line number and reset the column number on the next read
+# not only is doing it that way slightly easier, it means that error messages caused by an unexpected newline won't be reported
+# against the wrong line
+eq ch '\n' pending_newline
+
+# with no parameters:
+# 	acc and return0 are aliased
+#   digit_count and return1 are aliased
+#   ch and return2 are aliased
+#
+# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
+# in the code.
+
+@reference return0 return1 return2
+
+@endfn
+
+report_unexpected_character:
+# having this jump makes eof_mode easier to implement
+jf ~3 &report_unexpected_eof
+@cpy &str_unexpected_character_in_input_fmt ~1
+@cpy ~3 ~2
+add input_line 1 ~3
+add input_column 1 ~4
+@jmp &printf_error_and_die
+
+report_unexpected_eof:
+@cpy &str_unexpected_end_of_file_fmt ~1
+add input_line 1 ~2
+add input_column 1 ~3
+@jmp &printf_error_and_die
+
+# ~2 = error code
+# ~3 = node ID
+@fn naked report_invalid_grid_structure_1() global(printf_error_and_die)
+@cpy &fmt ~1
+@jmp &printf_error_and_die
+@localstr fmt: "invalid grid structure detected (code %d, ID %d)\n"
+@endfn
+
+@fn naked report_missing_nodes() global(max_node_id, num_nodes, printf_error_and_die)
+@cpy &fmt ~1
+@cpy max_node_id ~3
+@cpy num_nodes ~2
+@jmp &printf_error_and_die
+@localstr fmt: "number of nodes (%d) does not equal max node ID (%d)\n"
+@endfn
+
+@fn naked report_too_few_nodes() global(num_nodes, printf_error_and_die)
+@cpy &fmt ~1
+@cpy num_nodes ~2
+@jmp &printf_error_and_die
+@localstr fmt: "number of nodes (%d) is less than minimum (9)\n"
+@endfn
+
+@fn naked report_grid_not_odd_square() global(printf_error_and_die, num_nodes)
+@cpy &fmt ~1
+@cpy num_nodes ~2
+@jmp &printf_error_and_die
+@localstr fmt: "grid size (%d) is not an odd square\n"
+@endfn
+
+# ~2 = ID
+@fn naked report_too_many_links() global(printf_error_and_die, input_column, input_line)
+@cpy &fmt ~1
+add input_line 1 ~3
+add input_column 1 ~4
+@jmp &printf_error_and_die
+@localstr fmt: "add_link: node %d has more than 4 links at line %d, column %d\n"
+@endfn
+
+###################################################################################
+# Strings
+
+@str str_error: "Error: "
+@str str_unexpected_character_in_input_fmt: "Unexpected character '%C' in input at line %d, column %d\n"
+@str str_unexpected_end_of_file_fmt: "Unexpected end-of-file in input at line %d, column %d\n"
+@str str_assertion_failed_fmt: "Assertion failed on line %d\n"
+@str str_part1_answer_fmt: "Part 1: %d\n"
+# now this is rare!
+@str str_part2_answer_fmt: "Part 2: %d,%d\n"
+
+###################################################################################
+
+@raw part1_answer:0 part2_answer:0
+@raw input_column:0 input_line:0
+@raw in_ch:0 saw_eof:0
+
+@raw scratch:0
+
+@raw canon_dx2:0 canon_dx3:0
+@raw canon_dy2:0 canon_dy3:0
+
+@raw current_node_id:0 max_node_id:0 num_nodes:0
+@raw link_read_status:0
+
+@raw heap_size: 0 heap_size_inv: 0
+
+# address of grid
+@raw grid: 0
+# side length of grid square
+@raw grid_dim:  0
+# (grid_dim-1)/2
+@raw grid_center: 0
+
+@raw NODE_STRIDE:8 NODE_STRIDE_REV:-8  NODE_FIELD_X:5 NODE_FIELD_Y:6
+# NODE STRUCTURE: 8 words
+# [0] number of connected nodes
+# [1] link0
+# [2] link1
+# [3] link2
+# [4] link3
+# [5] X-coordinate
+# [6] Y-coordinate
+# [7] reserved
+
+@raw node_table: -1 -1 -1 -1 -1 -1 -1 -1
+heap_start:
