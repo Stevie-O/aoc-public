@@ -106,6 +106,7 @@ sub compile {
   my %label_linerefs;
   my $label_prefix = "";
   my $current_pattern = "";
+  my @local_strings = ();
   my %label_prefix_except;
  
   my %functions;
@@ -116,6 +117,15 @@ sub compile {
     my $label = $_[0];
     $label = "$label_prefix$label" unless $label_prefix_except{$label};
     $label
+  }
+  
+  my sub resolve_rb_offset_of {
+      my $full_label = get_full_label($_[0]);
+      my $addr;
+      die "label $full_label not a relative-base label" unless 
+            defined($addr = $label_addr{$full_label}) and
+            ($label_mode{$full_label} || 0) == 2;
+      return $addr;
   }
 
   # sanity checker for @jmp and @call
@@ -172,7 +182,8 @@ sub compile {
 
       $label_addr{$fnname} = @compiled;
       $label_defline{$fnname} = $.;
-
+      @local_strings = ();
+      
       my @args    =                       map { lc } split(/\,\s*/, $arglist   );      die "invalid function $fnname arglist"    if grep {!/^(?!\d)\w+$/} @args;
       my @locals  = defined $locallist  ? map { lc } split(/\,\s*/, $locallist ) : (); die "invalid function $fnname locallist"  if grep {!/^(?!\d)\w+$/} @locals;
       my @globals = defined $globallist ? map { lc } split(/\,\s*/, $globallist) : (); die "invalid function $fnname globallist" if grep {!/^(?!\d)\w+$/} @globals;
@@ -228,18 +239,25 @@ sub compile {
         "rbo $stack_size",
       );
     },
+    return => sub {
+      die '@return when not in function' unless $label_prefix =~ /^fn_(\w+?)__/;
+      my $fnname = $1;
+      my $ss = $functions{$fnname}{stack_size};
+      die '@return in naked function' unless $ss;
+      return (
+            "rbo -$ss",
+            '@jmp ~0',
+      );      
+    },
     endfn => sub {
       my ($line) = @_;
       die unless $line eq '@endfn';
       die '@endfn when not in function' unless $label_prefix =~ /^fn_(\w+?)__/;
       my $fnname = $1;
       die "\@endfn during unknown function $fnname" unless $functions{$fnname};
-      my $auto_endfn = $label_prefix . 'auto__endfn';
+      my $auto_endfn = 'auto__endfn';
       $label_addr{$label_prefix . 'auto__return'} = scalar @compiled
         if $functions{$fnname}{stack_size};
-      
-      $label_prefix = "";
-      %label_prefix_except = ();
       
       my @epilogue;
       if ($functions{$fnname}{stack_size}) {
@@ -248,10 +266,19 @@ sub compile {
             '@jmp ~0',
         );
       }
-      push @epilogue, "\@__declare_label $auto_endfn";
+      push @epilogue, @local_strings;
+      # note that we force $. because if there are local strings, processing them will
+      # mess with the line number
+      push @epilogue, [$., "\@__declare_label $label_prefix$auto_endfn"];
       #print STDERR "epilogue length: ", 0 + @epilogue, "\n";
       #print STDERR join(', ', map qq['$_'], @epilogue), "\n";
+      push @epilogue, '@__clear_label_prefix';
       return @epilogue;
+    },
+    __clear_label_prefix => sub {
+      $label_prefix = "";
+      %label_prefix_except = ();
+      return ();
     },
     setpattern => sub {
         my ($line) = @_;
@@ -300,6 +327,21 @@ sub compile {
         "$ret_label:",
       );
     },
+    tailcall => sub {
+      # @tailcall &destination &return-to
+      my ($line) = @_;
+      die "invalid \@tailcall syntax (expected '\@tailcall &destination &return_to'): $line"  unless $line =~ /^\@tailcall\s+(\S+)\s+(\S+)\s*$/;
+      my $fnexpr = $1;
+      my $raexpr = $2;
+      # TODO: set things up so the compiler warns if your return-to is a function
+      # and your destination *isn't*
+      $warn->("\@tailcall destination $fnexpr is not an address") unless jump_target_looks_sane($fnexpr);
+      $warn->("\@tailcall return-to $raexpr is not an address") unless jump_target_looks_sane($raexpr);
+      return (
+        "\@cpy $raexpr ~0",
+        "\@jmp $fnexpr",
+      );
+    },
     call => sub {
       my ($line) = @_;
       die "invalid \@call syntax: $line"  unless $line =~ /^\@call\s+(\S+)\s*$/;
@@ -326,11 +368,31 @@ sub compile {
       my ($op, $arg) = flipcoin() ? ("jt",1) : ("jf",0);
       return "$op $arg $addr";
     },
+    localraw => sub {
+      my ($line) = @_;
+      die '@localraw when not in function' unless $label_prefix =~ /^fn_(\w+?)__/;
+      my $raw_line = $line;
+      $raw_line =~ s/^\@localraw/\@raw/ or die "error in \@localraw line";
+      push @local_strings, [$., $raw_line];
+      return ();
+    },
+    localstr => sub {
+      my ($line) = @_;
+      die '@localstr when not in function' unless $label_prefix =~ /^fn_(\w+?)__/;
+      die "invalid localstring macro: $line" unless $line =~ /^\@localstr\s+(?:(\w+)\:\s*)?\"(.*?)\"\s*$/;
+      my ($label, $str) = ($1,$2);
+      $str =~ s#\\(.)#$str_escape{$1} // die "unknown str escape for $1"#ge;
+      die "\@localstr needs a label" unless defined $label;
+      my $raw_line = '@raw '.(defined $label ? "$label:" : "").join(" ", length($str), map {ord($_)} split(//,$str));
+      push @local_strings, [$., $raw_line];
+      return ();
+    },
     str => sub {
       my ($line) = @_;
       die "invalid string macro: $line" unless $line =~ /^\@str\s+(?:(\w+)\:\s*)?\"(.*?)\"\s*$/;
       my ($label, $str) = ($1,$2);
-      $str =~ s/\\(.)/$str_escape{$1} \/\/ die "unknown str escape for $1"/ge;
+      $str =~ s#\\(.)#$str_escape{$1} // die "unknown str escape for $1"#ge;
+      
       return '@raw '.(defined $label ? "$label:" : "").join(" ", length($str), map {ord($_)} split(//,$str));
     },
     jeq => $condjump_microcode->('jeq', 'eq', 'jt', 0), # jump if a=b
@@ -366,6 +428,9 @@ sub compile {
     }
 
     warn "\e[36m", sprintf('%6d ', scalar(@compiled)), "$line\e[0m\n" if $opt->{trace};
+
+    # 2026-12-07: it's easier to patch this here than fix every callsite
+    $line =~ s/rb_offset_of\((\w+)\)/resolve_rb_offset_of($1)/ge;
 
     my @in_vals = grep {/\S/} split(/\s+/, $line);
     my @out_vals;
