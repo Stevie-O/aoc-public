@@ -120,27 +120,36 @@ add heap_size_inv -8 heap_size_inv
 # Solve part 2 (this is a doozy)
 #
 
-compute_part2:
-@cpy p2_start ~1
-@cpy p2_len ~2
-@callt enable_part2 &solve_barcode
-@cpy ~1 part2_answer
+# compute_part2:
+# @cpy p2_start ~1
+# @cpy p2_len ~2
+# @callt enable_part2 &solve_barcode
+# @cpy ~1 part2_answer
 
 #############################################################################
 #
 # Print answers and halt
 #
 
-jf enable_part1 &skip_part1_print
-skip_part1_print:
-
-jf enable_part2 &skip_part2_print
 @cpy &str_part2_answer_fmt ~1
 @cpy part2_answer ~2
-@call &printf
-skip_part2_print:
+# @call &printf
 
 hlt
+
+###############################################################################
+#
+# compute_part1()
+#
+
+@fn 0 compute_part1() local(ptr) global(grid, grid_dim, grid_center, part1_answer)
+
+mul grid_center grid_dim ptr
+add ptr grid_dim ptr
+add grid ptr rp
+@cpy rp:*0 part1_answer
+
+@endfn
 
 ###############################################################################
 #
@@ -148,7 +157,7 @@ hlt
 #
 # Initialize the grid, running some checks along the way
 
-@fn naked init_grid() global(report_too_few_nodes, report_missing_nodes, find_grid_size, num_nodes, max_node_id, grid, heap_start, heap_size, heap_size_inv, NODE_STRIDE)
+@fn naked init_grid() global(report_too_few_nodes, report_missing_nodes, find_grid_size, num_nodes, max_node_id, grid, heap_start, heap_size, heap_size_inv, NODE_STRIDE, assertion_failed)
 
 @cpy ~0 retaddr
 @jne num_nodes max_node_id &report_missing_nodes
@@ -163,7 +172,7 @@ rbo num_nodes
 
 @call &find_grid_size
 
-jf 0 retaddr:0
+jf 0 retaddr:&assertion_failed
 @endfn
 
 ###############################################################################
@@ -200,8 +209,8 @@ jt is_even &report_grid_not_odd_square
 #
 # gets the number of links of the specified cell ID
 
-@fn naked read_cell_link_count(id) global(node_table, NODE_STRIDE)
-mul id NODE_STRIDE ptr
+@fn naked read_cell_link_count() global(node_table, NODE_STRIDE)
+mul ~1 NODE_STRIDE ptr
 add ptr node_table ptr
 @cpy ptr:*0 ~1
 jf 0 ~0
@@ -216,7 +225,6 @@ jf 0 ~0
 #          ~1         ~2  ~3  ~4  ~5
 
 @fn 5 read_cell_links(id) local(ptr) global(node_table, NODE_STRIDE)
-@cpy seek &seek_id
 mul id NODE_STRIDE ptr
 add ptr node_table rlc
 add rlc 1 rl1
@@ -234,26 +242,26 @@ add rlc 4 rl4
 #
 # is_cell_linked_to(id, seek)
 
-@fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
-mul id NODE_STRIDE ptr
-add ptr node_table rlc
-add rlc 1 rlp
-@cpy rlc:*0 lc
-jf lc &trash
+# @fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+# mul id NODE_STRIDE ptr
+# add ptr node_table rlc
+# add rlc 1 rlp
+# @cpy rlc:*0 lc
+# jf lc &trash
 
-loop:
-eq rlp:*0 seek return0
-jt return0 &auto__return
-add rlp 1 rlp
-add lc -1 lc
-jt lc &loop
-@return
+# loop:
+# eq rlp:*0 seek return0
+# jt return0 &auto__return
+# add rlp 1 rlp
+# add lc -1 lc
+# jt lc &loop
+# @return
 
-trash:
-@cpy lc ~2
-@cpy id ~3
-@jmp &report_invalid_grid_structure_1
-@endfn
+# trash:
+# @cpy lc ~2
+# @cpy id ~3
+# @jmp &report_invalid_grid_structure_1
+# @endfn
 
 ###############################################################################
 #
@@ -263,43 +271,43 @@ trash:
 # returns: num_links, l1, l2, l3, l4, found
 #          ~1         ~2  ~3  ~4  ~5, ~6
 
-@fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
-@cpy seek &seek_id
-mul id NODE_STRIDE ptr
-add ptr node_table rlc
-add rlc 1 rl1
-add rlc 2 rl2
-add rlc 3 rl3
-add rlc 4 rl4
-@cpy rlc:*0 return0
-@cpy rl1:*0 return1
-@cpy rl2:*0 return2
-@cpy rl3:*0 return3
-@cpy rl4:*0 return4
-# TODO: figure out if this is fewer instructions than an indirection-based dispatch table
-mul return0 -7 ptr
-add ptr 28 ptr
-add ptr &dispatch ~0
-# return0=4: displacement 28-28=0
-# return0=3: displacement 28-21=7
-# return0=2: displacement 28-14-14
-# return0=1: displacement 28- 7=21
-jf 0 ~0
-dispatch:
-# eq  instruction is 4 words: opcode, arg1, arg2, dest
-# jmp instruction is 3 words: opcode, arg, target
-#0
-eq return4 seek_id return5
-jt return5 &auto__return
-#7
-eq return3 seek_id return5
-jt return5 &auto__return
-#14
-eq return2 seek_id return5
-jt return5 &auto__return
-#21
-eq return1 seek_id return5
-@endfn
+# @fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
+# @cpy seek seek_id
+# mul id NODE_STRIDE ptr
+# add ptr node_table rlc
+# add rlc 1 rl1
+# add rlc 2 rl2
+# add rlc 3 rl3
+# add rlc 4 rl4
+# @cpy rlc:*0 return0
+# @cpy rl1:*0 return1
+# @cpy rl2:*0 return2
+# @cpy rl3:*0 return3
+# @cpy rl4:*0 return4
+# # TODO: figure out if this is fewer instructions than an indirection-based dispatch table
+# mul return0 -7 ptr
+# add ptr 28 ptr
+# add ptr &dispatch ~0
+# # return0=4: displacement 28-28=0
+# # return0=3: displacement 28-21=7
+# # return0=2: displacement 28-14-14
+# # return0=1: displacement 28- 7=21
+# jf 0 ~0
+# dispatch:
+# # eq  instruction is 4 words: opcode, arg1, arg2, dest
+# # jmp instruction is 3 words: opcode, arg, target
+# # 0
+# eq return4 seek_id return5
+# jt return5 &auto__return
+# # 7
+# eq return3 seek_id return5
+# jt return5 &auto__return
+# # 14
+# eq return2 seek_id return5
+# jt return5 &auto__return
+# # 21
+# eq return1 seek_id return5
+# @endfn
 
 ###############################################################################
 #
@@ -334,13 +342,14 @@ add grid ptr read_ptr
 # sort2(a, b)
 # returns with a <= b
 #
-@fn naked sort2()
-@jle ~1 ~2 ~0
-@cpy ~1 tmp
-@cpy ~2 ~1
-@cpy tmp:0 ~2
-jf 0 ~0
-@endfn
+
+# @fn naked sort2()
+# @jle ~1 ~2 ~0
+# @cpy ~1 tmp
+# @cpy ~2 ~1
+# @cpy tmp:0 ~2
+# jf 0 ~0
+# @endfn
 
 ###############################################################################
 #
@@ -354,7 +363,7 @@ jf 0 ~0
 #       ~2 = first (if there's any)
 #       ~3 = second (if there's a second)
 
-@fn 5 find_s_e_nodes(id, _n_adj1, _n_adj2) local(lc, found_link, n_adj1, n_adj2, retid1, retid2, scratch) global(read_cell_links, report_invalid_grid_structure_1, node_table, NODE_STRIDE)
+@fn 5 find_s_e_nodes(id, _n_adj1, _n_adj2) local(ptr, lc, found_link, n_adj1, n_adj2) global(read_cell_links, report_invalid_grid_structure_1, node_table, NODE_STRIDE)
 # these aren't referenced by name
 @reference return2 return3 return4
 # return0, return1, and return2 are aliased with id, _n_adj1, and _n_adj2
@@ -374,7 +383,7 @@ add lc 1 ~2
 valid_data:
 @cpy 0 return0
 add rlc 1 rlp
-@cpy &return1 rwp
+@cpy rb_offset_of(return1) rwp
 
 loop_read_link:
 @cpy rlp:*0 rwp:return1
@@ -395,7 +404,7 @@ jt lc &loop_read_link
 #
 # Build the grid.
 
-@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, n_ne, c_adj, n_adj, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nextcol1, scratch, nid, cell_link_count, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to)
+@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, c_adj, n_adj1, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nid, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to)
 
 # prep the first row
 
@@ -448,12 +457,12 @@ loop_r:
 # note that, if we're here, r>0 *and* this current row is actually filled out
 # what we're doing for this row is to fill out data for the *next* row.
 
-@cpy &nextcol0 ~1
+@cpy nextcol0 ~1
 @cpy prevcol0 ~2
 @cpy curcol1  ~3
 @call &find_s_e_nodes
 # sanity check
-jf ~1 abort_2
+jf ~1 &abort_2
 
 @cpy ~2 n_s
 @cpy n_s ~1
@@ -469,7 +478,6 @@ process_row:
 
 @cpy 1 c
 # we already know the node to the north, the node to the west, and the current node
-@cpy prevcol1 n_n
 @cpy curcol0  n_w
 @cpy curcol1  nid
 
@@ -477,13 +485,21 @@ loop_c:
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
 
+# find out which node is north of us
+add r -1 ~1
+add c  1 ~2
+@callt r &read_grid_id
+@cpy ~1 n_n
+
+# we already know which node is west of us. it's the one we just did before this loop iteration.
+
 # read adjacent cells
 @cpy nid ~1
 @cpy n_w ~2
 @cpy n_n ~3
 @call &find_s_e_nodes
 
-@jlt c dim_limit not_last_column
+@jlt c dim_limit &not_last_column
 # the last column should produce exactly 1 cell: to the south
 @jne ~1 1 &abort_1
 @cpy ~2 n_s
@@ -500,30 +516,32 @@ jt r &nlc_and_nfr
 # the grid cell to the east has 3 links.
 @cpy n_adj1 ~1
 @call &read_cell_link_count
-@jeq ~1 3 s_is_1
+@jeq ~1 3 &s_is_1
 s_is_2:
 @cpy n_adj1 n_e
 @cpy n_adj2 n_s
 @jmp &solved_e_s_links
 
 nlc_and_nfr:
-# 
+# this case was REALLY big and complicated until I realized that, in this case,
+# the node to the east is **already known**. we just need to read what it is
+# and see if it's adj1 or adj2
 
-# this one's the biggest pain.
-# first, read the northeast node
-add r -1 ~1
-add c  1 ~2
-@call &read_grid_id
-@cpy ~1 n_ne
+# find out what's east of us
+# we can do this if we're not on the first row, because we filled out row r>0 when we processed
+# row r-1
+@cpy r ~1
+add c 1 ~2
+@callt r &read_grid_id
+@cpy ~1 n_e
 
-# see if node n_adj1 is linked to n_ne
-@cpy n_adj1 ~1
-@cpy n_ne ~2
-@call &is_cell_linked_to
-jt ~1 &s_is_2
+# is the east node n_adj1? then n_s is n_adj2
+@jeq n_adj1 n_e &s_is_2
+# nope, n_s is n_adj1 and n_e is n_adj2
 s_is_1:
 @cpy n_adj1 n_s
 @cpy n_adj2 n_e
+
 solved_e_s_links:
 
 # Okay! We now know which link is EAST and which link is SOUTH
@@ -533,12 +551,14 @@ jt r &skip_writing_east
 #
 # I might have my metaphors confused.
 #
-# The point is, we need to write the east node into the grid.
-# write the grid that's there...
+# The point is, we need to write the node we've identified as
+# being n_e into the grid, cuz it isn't there yet.
 
+# write n_e into the grid
 @cpy n_e write_east_grid_ptr:*0
 add write_east_grid_ptr 1 write_east_grid_ptr
 
+# and update its coordinates
 @cpy n_e ~1
 @cpy r ~2
 add c 1 ~3
@@ -546,28 +566,31 @@ add c 1 ~3
 
 skip_writing_east:
 
+# write n_s into the grid
 @cpy n_s write_south_grid_ptr:*0
 add write_south_grid_ptr 1 write_south_grid_ptr
 
+# and update its coordinates
 @cpy n_s ~1
 add r 1 ~2
 @cpy c ~3
 @call &write_cell_coords
 
-# go to the next column
-add c 1 c
-# shift: nid n_e => n_w nid
+# next_c:
+# shift --  nid n_e => n_w nid
 @cpy n_e n_w
 @cpy n_e nid
-# the cell at n_ne is now north of us
-@cpy n_ne n_n
+# go to the next column
+add c 1 c
 # if there is one, anyway
-@jlt c grid_dim &next_c
+@jlt c grid_dim &loop_c
 
-# okay, there's no next column. then we go to the next row.
+# if there's no next column, then we go to the next row.
+
+# next_r:
 add r 1 r
-# unless we shouldn't
-@jeq r dim_limit &bail
+# once again, unless we shouldn't :)
+@jeq r dim_limit &auto__return
 
 # okay, we need to read curcol1 from (r, 1)
 # everything else is set up for us
@@ -576,9 +599,8 @@ add r 1 r
 @cpy 1 ~2
 @call &read_grid_id
 @cpy ~2 curcol1
+@jmp &loop_r
 
-
-@return
 abort_2:
 @cpy 2 ~1
 abort_1:
@@ -587,8 +609,6 @@ add ~1 1 ~2
 @cpy nid ~3
 @jmp &report_invalid_grid_structure_1
 @endfn
-
-
 
 ######################################################
 #
@@ -600,7 +620,7 @@ add ~1 1 ~2
 # NOTE: this will change the RB out from under you!
 # it only preserves ~1
 
-@fn naked ensure_node_exists() global(max_node_id,NODE_STRIDE,NODE_STRIDE_REV,heap_size,heap_size_inv)
+@fn naked ensure_node_exists() global(max_node_id,NODE_STRIDE,NODE_STRIDE_REV,heap_size,heap_size_inv,assertion_failed)
 
 lt max_node_id ~1 expansion_needed
 jf expansion_needed:0 ~0
@@ -621,17 +641,14 @@ jf expansion_needed:0 ~0
 mul max_node_id -1 acc
 add new_node_id acc:0 delta
 mul delta:0 NODE_STRIDE_REV delta
-add heap_size_inv delta:0 heap_size_inv
+add heap_size_inv delta   heap_size_inv
 mul delta -1 delta
 add heap_size     delta   heap_size
 rbo heap_size
 @cpy new_node_id:0 max_node_id
 @cpy new_node_id ~1
 #@cpy save_read_status:0 ~2
-jf 0 retaddr:&what
-crash:
-hlt
-
+jf 0 retaddr:&assertion_failed
 @endfn
 
 ###############################################################################
@@ -683,7 +700,7 @@ add link_count 1 lc_write_ptr:*0
 #
 # return the ID of a corner node.
 
-@fn 1 find_corner() local(link_count, next_id) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+@fn 1 find_corner() local(link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
 
 @cpy 1 return0
 add node_table NODE_STRIDE read_ptr
@@ -702,72 +719,6 @@ found_it:
 add link_count 1 ~2
 @cpy return0 ~3
 @jmp &report_invalid_grid_structure_1
-
-@endfn
-
-#############################################################################
-#
-# Read a nonnegative integer from input.
-#
-# Return values:
-#    ~1 - the value that was read, -or- 0 if no digits were read
-#    ~2 - the number of digits that were read
-#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
-#
-# Revision history:
-# - Version 20251227-0001:
-#   Most inputs are digits, so check for >= '0' FIRST.
-#   This increases the size of the program slightly, but it reduces the number of instructions that
-#   must be executed for each digit by 6.  That adds up a *lot*
-# - Initial version: 
-#    I didn't think to keep track of it
-
-@fn 3 read_nonnegative_integer() local(acc, digit_count, ch) global(pending_newline, input_line, input_column)
-
-@cpy 0 acc
-@cpy 0 digit_count
-
-# if the last read terminated in '\n', increment the line number and reset the column
-jf pending_newline &read_loop
-@cpy 0 pending_newline
-add input_line 1 input_line
-@cpy 0 input_column
-
-read_loop:
-in ch
-@jge ch '0' &probably_digit
-@jeq ch '\r' &read_loop
-@jle ch 4 &handle_eof
-@jeq ch 26 &handle_eof
-add input_column 1 input_column
-@jmp &terminate
-probably_digit:
-add input_column 1 input_column
-@jgt ch '9' &terminate
-add digit_count 1 digit_count
-add ch -'0' ch
-mul acc 10 acc
-add acc ch acc
-@jmp &read_loop
-
-handle_eof:
-@cpy 0 ch
-
-terminate:
-# if we stopped because of a newline, set things up so we'll increment the line number and reset the column number on the next read
-# not only is doing it that way slightly easier, it means that error messages caused by an unexpected newline won't be reported
-# against the wrong line
-eq ch '\n' pending_newline
-
-# with no parameters:
-# 	acc and return0 are aliased
-#   digit_count and return1 are aliased
-#   ch and return2 are aliased
-#
-# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
-# in the code.
-
-@reference return0 return1 return2
 
 @endfn
 
@@ -960,6 +911,7 @@ rbo arg_shift:0
 #
 # Print out "Error: Assertion failed on line <line number>" and halt.
 
+@reference assertion_failed_line
 assertion_failed:
 @cpy &str_assertion_failed_fmt ~1
 @cpy assertion_failed_line:0 ~2
@@ -972,6 +924,7 @@ assertion_failed:
 # Outputs "Error: " followed by the supplied message, then halts.
 #
 
+@reference print_error_and_die
 print_error_and_die:
 rbo 2
 @cpy &str_error ~1
@@ -1235,8 +1188,8 @@ add input_column 1 ~4
 ###################################################################################
 
 @raw part1_answer:0 part2_answer:0
-@raw input_column:0 input_line:0
-@raw in_ch:0 saw_eof:0
+#@raw input_column:0 input_line:0
+#@raw in_ch:0 saw_eof:0
 
 @raw scratch:0
 
