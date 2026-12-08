@@ -211,7 +211,7 @@ jt is_even &report_grid_not_odd_square
 
 @fn naked read_cell_link_count() global(node_table, NODE_STRIDE)
 mul ~1 NODE_STRIDE ptr
-add ptr node_table ptr
+add ptr &node_table ptr
 @cpy ptr:*0 ~1
 jf 0 ~0
 @endfn
@@ -226,7 +226,7 @@ jf 0 ~0
 
 @fn 5 read_cell_links(id) local(ptr) global(node_table, NODE_STRIDE)
 mul id NODE_STRIDE ptr
-add ptr node_table rlc
+add ptr &node_table rlc
 add rlc 1 rl1
 add rlc 2 rl2
 add rlc 3 rl3
@@ -244,7 +244,7 @@ add rlc 4 rl4
 
 # @fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
 # mul id NODE_STRIDE ptr
-# add ptr node_table rlc
+# add ptr &node_table rlc
 # add rlc 1 rlp
 # @cpy rlc:*0 lc
 # jf lc &trash
@@ -274,7 +274,7 @@ add rlc 4 rl4
 # @fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
 # @cpy seek seek_id
 # mul id NODE_STRIDE ptr
-# add ptr node_table rlc
+# add ptr &node_table rlc
 # add rlc 1 rl1
 # add rlc 2 rl2
 # add rlc 3 rl3
@@ -317,7 +317,7 @@ add rlc 4 rl4
 
 @fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y)
 mul id NODE_STRIDE ptr
-add ptr node_table ptr
+add ptr &node_table ptr
 add ptr NODE_FIELD_X xwp
 add ptr NODE_FIELD_Y ywp
 @cpy row ywp:*0
@@ -371,7 +371,7 @@ add grid ptr read_ptr
 @cpy _n_adj1 n_adj1
 @cpy _n_adj2 n_adj2
 mul id NODE_STRIDE ptr
-add ptr node_table rlc
+add ptr &node_table rlc
 @cpy rlc:*0 lc
 jt lc &valid_data
 
@@ -676,7 +676,7 @@ jf 0 retaddr:&assertion_failed
 
 @fn 0 add_link(a, b) local(a_scaled, link_count) global(add_link, node_table, NODE_STRIDE, report_too_many_links, num_nodes)
 mul a NODE_STRIDE a_scaled
-add node_table a_scaled lc_read_ptr
+add &node_table a_scaled lc_read_ptr
 @cpy lc_read_ptr:*0 link_count
 jt link_count &already_counted
 # this node has never been visited before
@@ -703,7 +703,7 @@ add link_count 1 lc_write_ptr:*0
 @fn 1 find_corner() local(link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
 
 @cpy 1 return0
-add node_table NODE_STRIDE read_ptr
+add &node_table NODE_STRIDE read_ptr
 
 loop:
 @cpy read_ptr:*0 link_count

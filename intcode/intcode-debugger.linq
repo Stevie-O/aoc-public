@@ -7,7 +7,7 @@
   <Namespace>System.Globalization</Namespace>
 </Query>
 
-const bool WRITE_EXECLOG = false;
+const bool WRITE_EXECLOG = true;
 const bool TRACE_INPUT = true;
 const bool TRACE_OUTPUT_INSCOUNT = false;
 // output DLE values as literal strings rather than dumping them
@@ -17,7 +17,7 @@ static string WorkDir;
 void Main()
 {
 	Util.NewProcess = true;
-	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day04");
+	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day06");
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));
 	_memoryMap = File.ReadAllLines(Path.Combine(dir, "a.map"))
 		.Where(l => l.Trim().Length > 0 && !l.EndsWith("__auto__endfn")) // __auto__endfn almost always aliases with something else
@@ -55,8 +55,8 @@ void Main()
 			);
 
 	var input_path = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day04.txt"
-		//WorkDir, "claude-test-cases.txt"
+		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day04.txt"
+		WorkDir, "example.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
