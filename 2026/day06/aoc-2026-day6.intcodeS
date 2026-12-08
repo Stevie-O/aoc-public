@@ -3,6 +3,8 @@ jf 0 &start
 @raw canon_x1:47  canon_y1:30
 @raw canon_x2:29  canon_y2:59
 @raw canon_x3:56  canon_y3:35
+@raw debug_add_links:1
+@raw debug_add_link:1
 @raw debug_print_links:1
 start: rbo &heap_start
 
@@ -662,10 +664,11 @@ jf 0 retaddr:&assertion_failed
 #
 # Link two nodes by their IDs
 
-@fn 0 add_links(a, b) global(add_link)
+@fn 0 add_links(a, b) global(add_link, debug_add_links, trace_add_links)
 
 @cpy a ~1
 @cpy b ~2
+@callt debug_add_links &trace_add_links
 @call &add_link
 @cpy b ~1
 @cpy a ~2
@@ -679,7 +682,7 @@ jf 0 retaddr:&assertion_failed
 #
 # Add b to a's list of adjacent nodes
 
-@fn 0 add_link(a, b) local(a_scaled, link_count) global(add_link, node_table, NODE_STRIDE, report_too_many_links, num_nodes)
+@fn 0 add_link(a, b) local(a_scaled, link_count) global(add_link, node_table, NODE_STRIDE, report_too_many_links, num_nodes, debug_add_link, printf, input_line, input_column)
 mul a NODE_STRIDE a_scaled
 add &node_table a_scaled lc_read_ptr
 @cpy lc_read_ptr:*0 link_count
@@ -692,10 +695,23 @@ already_counted:
 @jge link_count 4 &report_too_many_links
 endif:
 
+add link_count 1 link_count
 @cpy lc_read_ptr lc_write_ptr
 add lc_read_ptr link_count link_write_ptr
 @cpy b link_write_ptr:*0
-add link_count 1 lc_write_ptr:*0
+add link_count 0 lc_write_ptr:*0
+jf debug_add_link &auto__return
+
+@localstr fmt: "add_link(%d, %d): lc_read_ptr=%d link_count=%d link_write_ptr=%d at line %d, column %d\n"
+@cpy &fmt ~1
+@cpy a ~2
+@cpy b ~3
+@cpy lc_read_ptr ~4
+@cpy link_count ~5
+@cpy link_write_ptr ~6
+add input_line 1 ~7
+add input_column 1 ~8
+@call &printf
 
 @endfn
 
@@ -1213,6 +1229,16 @@ add node_id 1 node_id
 add rlc NODE_STRIDE rlc
 @jle node_id num_nodes &loop
 @endfn 
+
+@fn 0 trace_add_links(a, b) global(printf, input_line, input_column)
+@localstr fmt: "add_links(%d, %d) at line %d, column %d\n"
+@cpy &fmt ~1
+@cpy a ~2
+@cpy b ~3
+add input_line 1 ~4
+add input_column 1 ~5
+@call &printf
+@endfn
 
 ###################################################################################
 # Strings
