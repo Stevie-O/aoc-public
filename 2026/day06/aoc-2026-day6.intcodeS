@@ -3,6 +3,7 @@ jf 0 &start
 @raw canon_x1:47  canon_y1:30
 @raw canon_x2:29  canon_y2:59
 @raw canon_x3:56  canon_y3:35
+@raw debug_print_links:1
 start: rbo &heap_start
 
 ####################################################
@@ -103,6 +104,8 @@ add heap_size_inv -8 heap_size_inv
 
 @call &init_grid
 
+@callt debug_print_links &print_links
+
 @call &build_grid
 
 #############################################################################
@@ -137,7 +140,8 @@ add heap_size_inv -8 heap_size_inv
 
 hlt
 
-###############################################################################
+
+##############################################################################
 #
 # compute_part1()
 #
@@ -1175,6 +1179,41 @@ add input_column 1 ~4
 @localstr fmt: "add_link: node %d has more than 4 links at line %d, column %d\n"
 @endfn
 
+@fn 0 print_links() local(node_id) global(printf, grid_dim, grid_center, num_nodes, node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, heap_start)
+@localstr grid_info_fmt: "Grid size: %d nodes, side %d, center %d\n"
+@localstr node_entry_fmt: "Node %d: addr=%d lc=%d  links=[%d %d %d %d] x=%d y=%d\n"
+
+@cpy &grid_info_fmt ~1
+@cpy num_nodes ~2
+@cpy grid_dim ~3
+@cpy grid_center ~4
+@call &printf 
+
+@cpy 1 node_id
+add &node_table NODE_STRIDE rlc
+loop:
+add rlc 1 rl1
+add rlc 2 rl2
+add rlc 3 rl3
+add rlc 4 rl4
+add rlc NODE_FIELD_X rx
+add rlc NODE_FIELD_Y ry
+@cpy &node_entry_fmt ~1
+@cpy node_id ~2
+@cpy rlc ~3
+@cpy rlc:*0 ~4
+@cpy rl1:*0 ~5
+@cpy rl2:*0 ~6
+@cpy rl3:*0 ~7
+@cpy rl4:*0 ~8
+@cpy rx:*0 ~9
+@cpy ry:*0 ~10
+@call &Printf
+add node_id 1 node_id
+add rlc NODE_STRIDE rlc
+@jle node_id num_nodes &loop
+@endfn 
+
 ###################################################################################
 # Strings
 
@@ -1220,5 +1259,6 @@ add input_column 1 ~4
 # [6] Y-coordinate
 # [7] reserved
 
+@raw 0 0 0 0 0 0 0
 @raw node_table: -1 -1 -1 -1 -1 -1 -1 -1
 heap_start:
