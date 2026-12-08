@@ -386,7 +386,8 @@ add rlc 1 rlp
 @cpy rb_offset_of(return1) rwp
 
 loop_read_link:
-@cpy rlp:*0 rwp:return1
+@cpy rlp:*0 found_link
+@cpy found_link rwp:return1
 @jeq found_link n_adj1 &next_read_link
 @jeq found_link n_adj2 &next_read_link
 # link found!
@@ -578,7 +579,7 @@ add r 1 ~2
 
 # next_c:
 # shift --  nid n_e => n_w nid
-@cpy n_e n_w
+@cpy nid n_w
 @cpy n_e nid
 # go to the next column
 add c 1 c
