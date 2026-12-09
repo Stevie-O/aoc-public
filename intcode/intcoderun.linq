@@ -133,7 +133,14 @@ void PrintOutput(memval_t value)
 	{
 		dle_received = false;
 		if (OutputLiterals) OutputTextWriter.Write(value);
-		else value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
+		else
+		{
+			#if CMD
+			Console.Write("<{0}>", value);
+			#else
+			value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
+			#endif
+		}
 		return;
 	}
 	if (value == '\n') OutputTextWriter.WriteLine();
