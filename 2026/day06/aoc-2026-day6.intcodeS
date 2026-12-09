@@ -944,7 +944,10 @@ add input_column 1 ~8
 #
 # return the ID of a corner node.
 
-@fn 1 find_corner() local(link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+@fn 1 find_corner() local(dummy, link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+
+# first local aliases return0, causing the function to break
+@reference dummy
 
 @cpy 1 return0
 add &node_table NODE_STRIDE read_ptr
