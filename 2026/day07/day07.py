@@ -131,7 +131,7 @@ def getmdata(m : ArrayLike | spp.csr.matrix | Any) -> ArrayLike | None:
     return m
 def madd(a : ArrayLike | spp.csr_array, b : ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
     x = a + b
-    if d := getmdata(x) is not None:
+    if (d := getmdata(x)) is not None:
         d[d>=P] -= P
     else:
         if x >= P: x -= P
@@ -147,60 +147,76 @@ def mneg(x : ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
         return x ^ P
 def mred(x: ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
     # NOTE: only works for mersenne P
-    if m := getmdata(x) is not None:
+    if (m := getmdata(x)) is not None:
         q = m >> P_BITS 
         m &= P
         m += q
+        q = m >> P_BITS 
+        m &= P
+        m += q
+        m[m>=P]-=P
         return x
     else:
         p = x & P
         q = x >> P_BITS
-        return p + q
+        x = p + q
+        p = x & P
+        q = x >> P_BITS
+        x = p + q
+        return 0 if x==P else x
 def mmul(a: int, b: ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
     return mred(b * a)
-def minv(b: int, throw_if_not_found: bool = True) -> int | None:
+def minv(b: int, throw_if_not_found: bool = True, N=P) -> int | None:
     # wow. this was a lot more code than I anticipated
-    assert b>=0 and b<P
+    assert b>=0 and b<N
     original_b = b
-    a = P
+    a = N
     p2_p, p1_p = 0, 1
     p2_q, p1_q = 0, 0
     # divmod will take care of this for us
     #if b == 0: raise ZeroDivisionError()
-    final=True
+    final=False
     while b>0 or final:
-        new_q, new_r = divmod(a, b)
         acc = p1_p * p2_q
-        if acc <= p2_q:
+        if acc <= p2_p:
             # 0 <= acc < p2_p < P
-            new_p= p2_p - acc
+            new_p = p2_p - acc
         else:
-            acc = (acc - p2_q) % P
+            acc = (acc - p2_p) % N
             if acc != 0:
-                acc = P-acc
+                acc = N-acc
             new_p = acc
 
         if final:
             return new_p
         
+        new_q, new_r = divmod(a, b)
+        #print(f"new_q={new_q}, new_r={new_r}, acc={acc}, new_p={new_p}")
         p2_q, p1_q = p1_q, new_q
         p2_p, p1_p = p1_p, new_p
 
         if new_r == 0:
             if b != 1:
                 if throw_if_not_found:
-                    raise ValueError(f"{original_b} does not have a modular multiplicative inverse mod {P} (gcd={b})")
+                    raise ValueError(f"{original_b} does not have a modular multiplicative inverse mod {N} (gcd={b})")
                 return None
             # set b=0
-            b=0
+            b=1
+            final=True
         else:
             a = b
             b = new_r
+            # run the loop one last time
 
+#print(minv(3, N=7))
 matrix_data = getmdata(matrix)
 matrix_data[matrix_data<0] += P
 assert ((matrix_data>=0) & (matrix_data<P)).all()
+np.set_printoptions(linewidth=150)
 
+from scipy.sparse import SparseEfficiencyWarning
+import warnings
+warnings.simplefilter("ignore", SparseEfficiencyWarning)
 def rred(m : spp.csr_array, num_unknowns: int):
     min_pivot_row = 0
     for c in range(num_unknowns):
@@ -221,7 +237,6 @@ def rred(m : spp.csr_array, num_unknowns: int):
         nzvals = m.data[nzidxs]
         # try untangling this, Sonnet
         row_sortkey =  nzvals + P * (row_idxs < min_pivot_row)
-        min_pivot_row += 1
         # pivot_element_idx is a sensible index into these parallel arrays: row_sortkey; nzvals; nzidxs
         pivot_element_idx = np.argmin(row_sortkey)
         pivot_element_value = nzvals[pivot_element_idx]
@@ -239,16 +254,35 @@ def rred(m : spp.csr_array, num_unknowns: int):
         fix_scalars = nzvals[:-1]
         pivot_row = row_idxs[-1]
 
+        if pivot_row < min_pivot_row:
+            # this can happen if there is no pivot row for this column
+            continue
+
+        #print(f"pivot row for c={c}: {pivot_row} = {m[pivot_row].toarray()}")
+
         if pivot_element_value >= (P>>1):
             pivot_element_value = mneg(pivot_element_value)
             m[pivot_row] = mneg(pivot_row)
+            #print(f"negate pivot row to {m[pivot_row].toarray()}");
+            assert ((m.data>=0)&(m.data<P)).all()
         if pivot_element_value > 1:
             # divide by the pivot element (NOTE: this happens frequently on real puzzle input. lots of inverse powers of 2 due to "halfway between")
             pivot_inv = minv(pivot_element_value)
             m[pivot_row] = mmul(m[pivot_row], pivot_inv)
+            #print(f"scale pivot row to {m[pivot_row].toarray()}");
+            assert ((m.data>=0)&(m.data<P)).all()
         if rows_to_fix.size > 0:
             neg_row = mneg(m[pivot_row])
             m[rows_to_fix] += mmul(neg_row, fix_scalars[:, np.newaxis])
             m.data[m.data>=P] -= P
+            assert ((m.data>=0)&(m.data<P)).all()
+            #print('255 OK')
+        if pivot_row != min_pivot_row:
+            # ugh this isn't very fast but ughhh
+            m[min_pivot_row], m[pivot_row] = m[pivot_row], m[min_pivot_row]
+        min_pivot_row += 1
+        #print()
+        #print(m.toarray())
 
 rred(matrix, len(unknowns))
+print(matrix[:2, -2:].toarray())
