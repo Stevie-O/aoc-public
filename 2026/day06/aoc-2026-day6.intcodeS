@@ -3,9 +3,12 @@ jf 0 &start
 @raw canon_x1:47  canon_y1:30
 @raw canon_x2:29  canon_y2:59
 @raw canon_x3:56  canon_y3:35
-@raw debug_add_links:1
-@raw debug_add_link:1
-@raw debug_print_links:1
+@raw ref1_id: 1  ref2_id: 2  ref3_id: 3
+@raw part2_node: 2026
+@raw debug_add_links:0
+@raw debug_add_link:0
+@raw debug_print_links:0
+@raw debug_print_nodes_after:1
 start: rbo &heap_start
 
 ####################################################
@@ -111,6 +114,8 @@ add heap_size_inv -8 heap_size_inv
 
 @call &build_grid
 
+@callt debug_print_nodes_after &print_links
+
 #############################################################################
 #
 #     Compute part 1
@@ -122,14 +127,8 @@ add heap_size_inv -8 heap_size_inv
 
 #############################################################################
 #
-# Solve part 2 (this is a doozy)
-#
 
-# compute_part2:
-# @cpy p2_start ~1
-# @cpy p2_len ~2
-# @callt enable_part2 &solve_barcode
-# @cpy ~1 part2_answer
+@call &compute_part2
 
 #############################################################################
 #
@@ -137,8 +136,9 @@ add heap_size_inv -8 heap_size_inv
 #
 
 @cpy &str_part2_answer_fmt ~1
-@cpy part2_answer ~2
-# @call &printf
+@cpy part2_answer_x ~2
+@cpy part2_answer_y ~3
+@call &printf
 
 hlt
 
@@ -155,6 +155,170 @@ hlt
 @call &read_grid_id
 @cpy ~1 part1_answer
 @endfn
+
+##############################################################################
+#
+# compute_part2()
+#
+# exercise for the reader:
+#   internally we track (row, col) instead of (x, y)
+#   yet it still works!
+#   why is that?
+
+@raw M0:0 M1:0 M2:0 M3:0 A_det:0 A_det_sgn:0 A_det_mag:0 A_det_mag_neg:0
+@fn 0 compute_part2() local(term1, term2, act_roffs, act_coffs, A0, A1, A2, A3, ans_x, ans_y) global(read_cell_coords, part2_answer_x, part2_answer_y, canon_dx2, canon_dx3, canon_dy2, canon_dy3, ref1_id, ref2_id, ref3_id, part2_node, matmul2x2, M0,M1,M2,M3, A_det, A_det_abs, A_det_sgn, A_det_mag, A_det_mag_neg, report_unsolvable_collinear, div_by_a_det, canon_x1, canon_y1)
+# the previous line was getting WAY too long
+#@localraw  C0:0  C1:0  C2:0  C3:0
+#@localraw AI0:0 AI1:0 AI2:0 AI3:0
+# the actual inversion matrix
+@localraw MR0:0 MR1:0 MR2:0 MR3:0
+
+# first, read the 3 coordinates we need
+@cpy ref1_id ~1
+@call &read_cell_coords
+mul ~1 -1 act_roffs
+mul ~2 -1 act_coffs
+
+@cpy ref2_id ~1
+@call &read_cell_coords
+add ~1 act_roffs A0
+add ~2 act_coffs A2
+
+@cpy ref3_id ~1
+@call &read_cell_coords
+add ~1 act_roffs A1
+add ~2 act_coffs A3
+
+# find the D4 linear (not affine!) inversion matrix M such that MA=C
+
+# @cpy canon_dx2 C0
+# @cpy canon_dx3 C1
+# @cpy canon_dy2 C2
+# @cpy canon_dy3 C3
+@cpy canon_dx2 ~1
+@cpy canon_dx3 ~2
+@cpy canon_dy2 ~3
+@cpy canon_dy3 ~4
+
+# # compute A^-1 (except it's not divided by det yet)
+
+# @cpy A3    AI0
+# mul  A1 -1 AI1
+# mul  A2 -1 AI2
+# @cpy A0    AI3
+
+@cpy A3    ~5
+mul  A1 -1 ~6
+mul  A2 -1 ~7
+@cpy A0    ~8
+
+# compute A_det
+mul A0 A3 term1
+mul ~6 A2 term2
+add term1 term2 A_det
+
+jf A_det &report_unsolvable_collinear
+
+# split A_det into sign and magnitude
+lt A_det 0 A_det_sgn
+mul A_det_sgn -2 A_det_sgn
+add A_det_sgn  1 A_det_sgn
+mul A_det A_det_sgn A_det_mag
+mul A_det_mag -1 A_det_mag_neg
+
+@call &matmul2x2
+@cpy ~1 M0
+@cpy ~2 M1
+@cpy ~3 M2
+@cpy ~4 M3
+
+# divide by A_det_mag or bust
+
+mul M0 A_det_sgn ~1
+@callt ~1 &div_by_a_det
+@cpy ~1 MR0
+
+mul M1 A_det_sgn ~1
+@callt ~1 &div_by_a_det
+@cpy ~1 MR1
+
+mul M2 A_det_sgn ~1
+@callt ~1 &div_by_a_det
+@cpy ~1 MR2
+
+mul M3 A_det_sgn ~1
+@callt ~1 &div_by_a_det
+@cpy ~1 MR3
+
+# okay, at this point, MR is the properly-reduced-by-det(A) inverse linear transformation matrix
+
+@cpy part2_node ~1
+@call &read_cell_coords
+
+# multiply M * P
+mul MR0 ~1 term1
+mul MR1 ~2 term2
+add term1 term2 ans_x
+mul MR2 ~1 term1
+mul MR3 ~2 term2
+add term1 term2 ans_y
+
+# these coordinates are relative to canon_x1 and canon_y1
+add canon_x1 ans_x part2_answer_x
+add canon_y1 ans_y part2_answer_y
+
+# phew! what a doozy that was
+
+@endfn
+
+
+###############################################################################
+#
+# div_by_a_det(x)
+#
+# divide x by |det(A)|, unless x != 0 and |x| != |det(A)|, in which case it aborts
+# (in which case we do not have a simple D4 rotation matrix)
+
+@fn 1 div_by_a_det(x) global(A_det_mag, A_det_mag_neg, report_unsolvable_invalid_m)
+# this shouldn't happen, but just in case
+jf x &auto__return
+@jeq x A_det_mag &return_1
+@jne x A_det_mag_neg &report_unsolvable_invalid_m
+@cpy -1 return0
+@return
+return_1:
+@cpy 1 return0
+@endfn
+
+###############################################################################
+#
+# matmul2x2(A, B)
+
+@fn 4 matmul2x2(a0,a1,a2,a3, b0,b1,b2,b3) local(p0,p1,p2,p3, term1, term2)
+
+mul a0 b0 term1
+mul a1 b2 term2
+add term1 term2 p0
+
+mul a0 b1 term1
+mul a1 b3 term2
+add term1 term2 p1
+
+mul a2 b0 term1
+mul a3 b2 term2
+add term1 term2 p2
+
+mul a2 b1 term1
+mul a3 b3 term2
+add term1 term2 p3
+
+@cpy p0 return0
+@cpy p1 return1
+@cpy p2 return2
+@cpy p3 return3
+
+@endfn
+
 
 ###############################################################################
 #
@@ -313,6 +477,36 @@ add rlc 4 rl4
 # # 21
 # eq return1 seek_id return5
 # @endfn
+
+###############################################################################
+#
+# read_cell_coords(id)
+#
+# Reads the coordinates for the specified cell
+#
+# upon return:
+# ~1 = row
+# ~2 = col
+#
+
+@fn 2 read_cell_coords(id) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, report_node_not_in_grid, max_node_id)
+
+@jlt max_node_id id &no_such_node
+
+mul id NODE_STRIDE ptr
+add ptr &node_table rlc
+add rlc NODE_FIELD_X rxp
+add rlc NODE_FIELD_Y ryp
+jt rlc:*0 &node_exists
+
+no_such_node:
+@cpy id ~2
+@jmp &report_node_not_in_grid
+
+node_exists:
+@cpy rxp:*0 return1
+@cpy ryp:*0 return0
+@endfn
 
 ###############################################################################
 #
@@ -1193,13 +1387,13 @@ add input_column 1 ~3
 @localstr fmt: "invalid grid structure detected (code %d, ID %d)\n"
 @endfn
 
-# @fn naked report_missing_nodes() global(max_node_id, num_nodes, printf_error_and_die)
-# @cpy &fmt ~1
-# @cpy max_node_id ~3
-# @cpy num_nodes ~2
-# @jmp &printf_error_and_die
-# @localstr fmt: "number of nodes (%d) does not equal max node ID (%d)\n"
-# @endfn
+# report_node_not_in_grid(unused, node_id)
+@fn naked report_node_not_in_grid() global(printf_error_and_die)
+@localstr fmt: "required node id %d not found in grid\n"
+@cpy &fmt ~1
+@jmp &printf_error_and_die
+@endfn
+
 
 @fn naked report_too_few_nodes() global(num_nodes, printf_error_and_die)
 @cpy &fmt ~1
@@ -1222,6 +1416,23 @@ add input_line 1 ~3
 add input_column 1 ~4
 @jmp &printf_error_and_die
 @localstr fmt: "add_link: node %d has more than 4 links at line %d, column %d\n"
+@endfn
+
+@fn naked report_unsolvable_collinear() global(print_error_and_die)
+@cpy &msg ~1
+@jmp &print_error_and_die
+@localstr msg: "Part 2 is unsolvable: the 3 reference points are collinear (det(A)=0)\n"
+@endfn
+
+@fn naked report_unsolvable_invalid_m() global(printf_error_and_die, M0,M1,M2,M3,A_det)
+@cpy &msg ~1
+@cpy M0 ~2
+@cpy M1 ~3
+@cpy M2 ~4
+@cpy M3 ~5
+@cpy A_det ~6
+@jmp &printf_error_and_die
+@localstr msg: "Part 2 is unsolvable: the inverse linear matrix M=[[%d, %d],[%d, %d]]/%d is not a simple rotation matrix\n"
 @endfn
 
 @fn 0 print_links() local(node_id) global(printf, grid_dim, grid_center, num_nodes, node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, heap_start)
@@ -1282,7 +1493,7 @@ add input_column 1 ~5
 
 ###################################################################################
 
-@raw part1_answer:0 part2_answer:0
+@raw part1_answer:0 part2_answer_x:0 part2_answer_y:0
 #@raw input_column:0 input_line:0
 #@raw in_ch:0 saw_eof:0
 
@@ -1314,6 +1525,5 @@ add input_column 1 ~5
 # [6] Y-coordinate
 # [7] reserved
 
-@raw 0 0 0 0 0 0 0
-@raw node_table: -1 -1 -1 -1 -1 -1 -1 -1
+@raw node_table: 0 -1 -1 -1 -1 -1 -1 -1
 heap_start:
