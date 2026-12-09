@@ -24,8 +24,9 @@ start: rbo &heap_start
 # - No hard limit on input size
 #
 # Limitations:
-# - The range of IDs used must be contiguous and start with 1, i.e.
 # - There must be at least 9 IDs
+# - There must not be ID 0 (actually, it might work, but it wasn't designed for)
+# - If your IDs are not contiguous then it will waste quite a bit of memory
 #
 # All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
 # of the input, where they are strictly forbidden.
@@ -119,7 +120,6 @@ add heap_size_inv -8 heap_size_inv
 @cpy part1_answer ~2
 @call &printf
 
-
 #############################################################################
 #
 # Solve part 2 (this is a doozy)
@@ -162,10 +162,10 @@ hlt
 #
 # Initialize the grid, running some checks along the way
 
-@fn naked init_grid() global(report_too_few_nodes, report_missing_nodes, find_grid_size, num_nodes, max_node_id, grid, heap_start, heap_size, heap_size_inv, NODE_STRIDE, assertion_failed)
+@fn naked init_grid() global(report_too_few_nodes,  find_grid_size, num_nodes, max_node_id, grid, heap_start, heap_size, heap_size_inv, NODE_STRIDE, assertion_failed)
 
 @cpy ~0 retaddr
-@jne num_nodes max_node_id &report_missing_nodes
+# @jne num_nodes max_node_id &report_missing_nodes
 @jlt num_nodes 9  &report_too_few_nodes
 
 # allocate grid from heap
@@ -1193,13 +1193,13 @@ add input_column 1 ~3
 @localstr fmt: "invalid grid structure detected (code %d, ID %d)\n"
 @endfn
 
-@fn naked report_missing_nodes() global(max_node_id, num_nodes, printf_error_and_die)
-@cpy &fmt ~1
-@cpy max_node_id ~3
-@cpy num_nodes ~2
-@jmp &printf_error_and_die
-@localstr fmt: "number of nodes (%d) does not equal max node ID (%d)\n"
-@endfn
+# @fn naked report_missing_nodes() global(max_node_id, num_nodes, printf_error_and_die)
+# @cpy &fmt ~1
+# @cpy max_node_id ~3
+# @cpy num_nodes ~2
+# @jmp &printf_error_and_die
+# @localstr fmt: "number of nodes (%d) does not equal max node ID (%d)\n"
+# @endfn
 
 @fn naked report_too_few_nodes() global(num_nodes, printf_error_and_die)
 @cpy &fmt ~1
