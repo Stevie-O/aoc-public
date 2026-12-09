@@ -148,13 +148,12 @@ hlt
 # compute_part1()
 #
 
-@fn 0 compute_part1() local(ptr) global(grid, grid_dim, grid_center, part1_answer)
+@fn 0 compute_part1() global(read_grid_id, grid_center, part1_answer)
 
-mul grid_center grid_dim ptr
-add ptr grid_dim ptr
-add grid ptr rp
-@cpy rp:*0 part1_answer
-
+@cpy grid_center ~1
+@cpy grid_center ~2
+@call &read_grid_id
+@cpy ~1 part1_answer
 @endfn
 
 ###############################################################################
