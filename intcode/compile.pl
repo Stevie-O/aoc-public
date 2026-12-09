@@ -213,12 +213,26 @@ sub compile {
         $label_mode{$label} = $mode;
       };
 
-      my @stack_vars = (@args, @locals);
+      # if @args < $retnum, the normal allocation strategy has the return values
+      # overlap with the locals, resulting in nonworking code
+      my @pad;
+      my $pad_marker = \@pad;
+      my $needs_padding = @args < $retnum && @locals;
+      # this shouldn't break a properly-written program, but it breaks mine. it has to stay off
+      # until I figure out what's wrong.
+      if (0 and $needs_padding) {
+          warn "adding padding to avoid locals collision in $fnname";
+          @pad = ($pad_marker) x ($retnum - @args);
+      }
+      my @stack_vars = (@args, @pad, @locals);
       for (my $i=0; $i<@stack_vars; $i++) {
-        $mk_label->($stack_vars[$i], $i-@stack_vars, 2);
+       # warn "making label $stack_vars[$i] at address ", $i-@stack_vars if $needs_padding;
+        $mk_label->($stack_vars[$i], $i-@stack_vars, 2)
+            unless ref($stack_vars[$i]) and $stack_vars[$i] == $pad_marker;
       }
 
       for (my $i=0; $i<$retnum; $i++) {
+        #warn "making label return$i at address ", $i-@stack_vars if $needs_padding;
         $mk_label->("return$i", $i-@stack_vars, 2); #this is allowed to reach ~0, ~1, ~2, ...
       }
 

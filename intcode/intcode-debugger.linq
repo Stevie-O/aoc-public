@@ -55,8 +55,8 @@ void Main()
 			);
 
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day04.txt"
-		WorkDir, "example.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day06.txt"
+		//WorkDir, "example.txt"
 		);
 
 	var puzzle_input = File.ReadAllText(input_path);
@@ -203,7 +203,10 @@ void PrintOutput(memval_t value)
 	{
 		dle_received = false;
 		if (OutputLiterals) OutputTextWriter.Write(value);
-		else value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
+		else
+			Console.Write($"<{value}>");
+		if (value == 1587) ExecutionLogFile?.WriteLine("***HEY! LISTEN!***");
+			//value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
 		return;
 	}
 	if (value == '\n')
