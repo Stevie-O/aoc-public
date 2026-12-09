@@ -634,7 +634,7 @@ add r 1 r
 @cpy r ~1
 @cpy 1 ~2
 @call &read_grid_id
-@cpy ~2 curcol1
+@cpy ~1 curcol1
 @jmp &loop_r
 
 abort_2:
