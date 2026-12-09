@@ -509,6 +509,7 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
+out 'L'
 out 16
 out r
 out 16
