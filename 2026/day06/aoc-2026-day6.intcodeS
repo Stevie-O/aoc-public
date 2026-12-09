@@ -7,7 +7,7 @@ jf 0 &start
 @raw part2_node: 2026
 @raw debug_add_links:0
 @raw debug_add_link:0
-@raw debug_print_links:0
+@raw debug_print_links:1
 @raw debug_print_nodes_after:1
 start: rbo &heap_start
 
@@ -29,7 +29,8 @@ start: rbo &heap_start
 # Limitations:
 # - There must be at least 9 IDs
 # - There must not be ID 0 (actually, it might work, but it wasn't designed for)
-# - If your IDs are not contiguous then it will waste quite a bit of memory
+# - IDs must be contiguous with the possible exception of the part-2 solution node,
+#   which must not be a corner node
 #
 # All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
 # of the input, where they are strictly forbidden.
@@ -514,19 +515,13 @@ node_exists:
 #
 # Sets the coordinates for the specified cell
 
-@fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y)
-
-out 16
-out ~-5
-out ':'
-out 16
-out id
-out '@'
-out 16
-out row
-out 16
-out col
-out 32
+@fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, printf)
+@localstr wcc_fmt: "write_cell_coords(id=%d, r=%d, c=%d)\n"
+@cpy &wcc_fmt ~1
+@cpy id ~2
+@cpy row ~3
+@cpy col ~4
+@call &printf
 
 mul id NODE_STRIDE ptr
 add ptr &node_table ptr
@@ -617,7 +612,7 @@ jt lc &loop_read_link
 #
 # Build the grid.
 
-@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, c_adj, n_adj1, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nid, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to)
+@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, c_adj, n_adj1, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nid, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to, printf)
 
 # prep the first row
 
@@ -702,13 +697,7 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
-out 'L'
-out 16
-out r
-out 16
-out c
-out 16
-out nid
+@call &trace_loop_c
 
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
@@ -839,6 +828,15 @@ abort_1:
 add ~1 1 ~2
 @cpy nid ~3
 @jmp &report_invalid_grid_structure_1
+
+trace_loop_c:
+@localstr trace_loop_c_fmt: "loop_c: r=%d c=%d nid=%d\n"
+@cpy &trace_loop_c_fmt ~1
+@cpy r ~2
+@cpy c ~3
+@cpy nid ~4
+@jmp &printf
+
 @endfn
 
 ######################################################
