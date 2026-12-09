@@ -322,6 +322,19 @@ add rlc 4 rl4
 # Sets the coordinates for the specified cell
 
 @fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y)
+
+out 16
+out ~-5
+out ':'
+out 16
+out id
+out '@'
+out 16
+out row
+out 16
+out col
+out 32
+
 mul id NODE_STRIDE ptr
 add ptr &node_table ptr
 add ptr NODE_FIELD_X xwp
@@ -433,6 +446,8 @@ jt lc &loop_read_link
 @cpy 0 ~3
 @call &write_cell_coords
 
+out '\n'
+
 @cpy grid write_00_ptr
 add grid 1 write_01_ptr
 add grid grid_dim write_10_ptr
@@ -454,6 +469,11 @@ add grid_dim -1 dim_limit
 
 loop_r:
 # =====================================================================================
+out 'r'
+out '='
+out 16
+out r
+out 32
 
 @cpy curcol0 prevcol0
 @cpy curcol1 prevcol1
@@ -489,6 +509,13 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
+out 16
+out r
+out 16
+out c
+out 16
+out nid
+
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
 
@@ -511,7 +538,9 @@ add c  1 ~2
 @jne ~1 1 &abort_1
 @cpy ~2 n_s
 @cpy  0 n_e
-@jmp &solved_e_s_links
+#@jmp &solved_e_s_links
+# in this one use case, we need to skip writing the east node too
+@jmp &skip_writing_east
 
 not_last_column:
 @cpy ~1 c_adj
