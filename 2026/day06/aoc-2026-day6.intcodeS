@@ -521,7 +521,7 @@ out nid
 
 # find out which node is north of us
 add r -1 ~1
-add c  1 ~2
+add c  0 ~2
 @callt r &read_grid_id
 @cpy ~1 n_n
 
