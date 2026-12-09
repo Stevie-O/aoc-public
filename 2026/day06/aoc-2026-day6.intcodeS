@@ -746,7 +746,8 @@ jt r &nlc_and_nfr
 # the grid cell to the east has 3 links.
 @cpy n_adj1 ~1
 @call &read_cell_link_count
-@jeq ~1 3 &s_is_1
+# if ~1 = 4, then n_adj1 is the south node
+@jeq ~1 4 &s_is_1
 s_is_2:
 @cpy n_adj1 n_e
 @cpy n_adj2 n_s
