@@ -1,0 +1,31 @@
+# aoc 2026 day 5
+digraph elven_microwave {
+	{
+		node [shape=Mdiamond];
+		append_digit; replace_digit; divide_by; multiply_by; oct_convert; backspace;
+    }
+	start -> button_label [label="["];
+	start -> start [label="(SPC)"];
+	button_label -> append_or_replace [label="0-9"];
+	append_or_replace -> append_digit [label="]"];
+	append_or_replace -> replace_s2 [label="-"];
+	replace_s2 -> replace_s3 [label=">"];
+	replace_s3 -> replace_s4 [label="0-9"];
+	replace_s4 -> replace_digit [label="]"];
+	button_label -> divide_s2 [label="/"];
+	divide_s2 -> divide_s3 [label="2-9"];
+	divide_s3 -> divide_by [label="]"];
+	button_label -> multiply_s2 [label="*"];
+	multiply_s2 -> multiply_s3 [label="1-9"];
+	multiply_s3 -> multiply_by [label="]"];
+	button_label -> oct_s2 [label="o"];
+	oct_s2 -> oct_s3 [label="c"];
+	oct_s3 -> oct_s4 [label="t"];
+	oct_s4 -> oct_convert [label="]"];
+	button_label -> bs_s2 [label="b"];
+	bs_s2 -> bs_s3 [label="k"];
+	bs_s3 -> bs_s4 [label="s"];
+	bs_s4 -> bs_s5 [label="p"];
+	bs_s5 -> backspace [label="]"];
+}
+
