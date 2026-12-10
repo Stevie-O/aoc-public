@@ -10,18 +10,19 @@ jf 0 &start
 @raw debug_print_links:0
 @raw debug_print_nodes_after:0
 @raw debug_print_grid:0
-@raw debug_linalg_data:1
+@raw debug_linalg_data:0
 start: rbo &heap_start
 
 ####################################################
 #
 # AOC 2026 Day 6 Intcode Solver (both parts)
 #
-# (Compared to day 4 this is a walk in the park.)
+# Compared to day 4 this seemed like it would have been a walk in the park.  Meanwhile, day 4
+# took me like a day to get working -- most of the time I spent was optimizing it -- while this one took nearly three.
 #
 # Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
 #
-# WARNING: Not very robust against non-conforming inputs.
+# WARNING: Not very robust against non-conforming inputs, but I did my best.
 #
 # Features:
 #
@@ -31,8 +32,13 @@ start: rbo &heap_start
 # Limitations:
 # - There must be at least 9 IDs
 # - There must not be ID 0 (actually, it might work, but it wasn't designed for)
-# - IDs must be contiguous with the possible exception of the part-2 solution node,
-#   which must not be a corner node
+# - IDs must be contiguous with the possible exception of the part-2 solution node
+#   (you can break this rule under some circumstances, but it's tricky.)
+#
+# **NOTE**: Look at the execution options block.  There are a LOT of configuration options.
+#
+#
+#
 #
 # All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
 # of the input, where they are strictly forbidden.
@@ -47,15 +53,34 @@ start: rbo &heap_start
 
 ##########################
 #
-# EXECUTION OPTIONS BLOCK - Memory addresses 4-13
+# EXECUTION OPTIONS BLOCK - Memory addresses 4-20
 #
-# [4]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
-# [5]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
+# CONFIGURATION OPTIONS:
+#
+# [3]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
+# [4]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
 #                             This flag will normally have no effect unless RawOutput is enabled.
 #
-#  [6] [7]  Canonical X( 6)- and Y( 7)- coordinates for ID 1
-#  [8] [9]  Canonical X( 8)- and Y( 9)- coordinates for ID 2
-# [10][11]  Canonical X(10)- and Y(11)- coordinates for ID 3
+#  [5] [6]  Canonical X( 5)- and Y( 6)- coordinates for reference node 1 (default: 47,30)
+#  [7] [8]  Canonical X( 7)- and Y( 8)- coordinates for reference node 2 (default: 29,59)
+#  [9][10]  Canonical X( 9)- and Y(11)- coordinates for reference node 3 (default: 56,35)
+#  [11]   Reference node 1 ID (default: 1)
+#  [12]   Reference node 2 ID (default: 2)
+#  [13]   Reference node 3 ID (default: 3)
+#  [14]   Node to locate for part 2 (default: 2026)
+#
+# DEBUGGING/TRACING FLAGS:
+#  you can turn these on to see the inner workings of the program
+#  all of these are off by default. set them to 1 to turn them on.
+#
+#  [15] debug_add_links:    Trace additions of edges between pairs of nodes
+#  [16] debug_add_link:     Trace additions of single edges to the internal directed graph
+#  [17] debug_print_links:  After the input has been read, print information on nodes in the internal directed graph
+#  [18] debug_print_nodes_after:  After the grid has been built, print the internal directed graph again
+#  [19] debug_print_grid:   Print the node ID at each position in the grid
+#  [20] debug_linalg_data:  Print trace data about the linear algebra calculations performed to solve part 2.
+#
+#############################################################################
 
 # prepare for future math
 mul canon_x1 -1 scratch
@@ -194,10 +219,6 @@ add ~2 act_coffs A3
 
 # find the D4 linear (not affine!) inversion matrix M such that MA=C
 
-# @cpy canon_dx2 C0
-# @cpy canon_dx3 C1
-# @cpy canon_dy2 C2
-# @cpy canon_dy3 C3
 @cpy canon_dx2 ~1
 @cpy canon_dx3 ~2
 @cpy canon_dy2 ~3
@@ -209,11 +230,6 @@ add ~2 act_coffs A3
 @cpy A1 ~10
 @cpy A2 ~11
 @cpy A3 ~12
-
-# @cpy A3    AI0
-# mul  A1 -1 AI1
-# mul  A2 -1 AI2
-# @cpy A0    AI3
 
 @cpy A3    ~5
 mul  A1 -1 ~6
@@ -435,77 +451,6 @@ add rlc 4 rl4
 
 ###############################################################################
 #
-# is_cell_linked_to(id, seek)
-
-# @fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
-# mul id NODE_STRIDE ptr
-# add ptr &node_table rlc
-# add rlc 1 rlp
-# @cpy rlc:*0 lc
-# jf lc &trash
-
-# loop:
-# eq rlp:*0 seek return0
-# jt return0 &auto__return
-# add rlp 1 rlp
-# add lc -1 lc
-# jt lc &loop
-# @return
-
-# trash:
-# @cpy lc ~2
-# @cpy id ~3
-# @jmp &report_invalid_grid_structure_1
-# @endfn
-
-###############################################################################
-#
-# read_cell_links_ex(id, seek)
-#
-# Read the specified cell ID and scan to see if links to the specified node
-# returns: num_links, l1, l2, l3, l4, found
-#          ~1         ~2  ~3  ~4  ~5, ~6
-
-# @fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
-# @cpy seek seek_id
-# mul id NODE_STRIDE ptr
-# add ptr &node_table rlc
-# add rlc 1 rl1
-# add rlc 2 rl2
-# add rlc 3 rl3
-# add rlc 4 rl4
-# @cpy rlc:*0 return0
-# @cpy rl1:*0 return1
-# @cpy rl2:*0 return2
-# @cpy rl3:*0 return3
-# @cpy rl4:*0 return4
-# # TODO: figure out if this is fewer instructions than an indirection-based dispatch table
-# mul return0 -7 ptr
-# add ptr 28 ptr
-# add ptr &dispatch ~0
-# # return0=4: displacement 28-28=0
-# # return0=3: displacement 28-21=7
-# # return0=2: displacement 28-14-14
-# # return0=1: displacement 28- 7=21
-# jf 0 ~0
-# dispatch:
-# # eq  instruction is 4 words: opcode, arg1, arg2, dest
-# # jmp instruction is 3 words: opcode, arg, target
-# # 0
-# eq return4 seek_id return5
-# jt return5 &auto__return
-# # 7
-# eq return3 seek_id return5
-# jt return5 &auto__return
-# # 14
-# eq return2 seek_id return5
-# jt return5 &auto__return
-# # 21
-# eq return1 seek_id return5
-# @endfn
-
-###############################################################################
-#
 # read_cell_coords(id)
 #
 # Reads the coordinates for the specified cell
@@ -542,13 +487,6 @@ node_exists:
 
 @fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, printf)
 
-# @localstr wcc_fmt: "write_cell_coords(id=%d, r=%d, c=%d)\n"
-# @cpy &wcc_fmt ~1
-# @cpy id ~2
-# @cpy row ~3
-# @cpy col ~4
-# @call &printf
-
 mul id NODE_STRIDE ptr
 add ptr &node_table ptr
 add ptr NODE_FIELD_X xwp
@@ -572,23 +510,9 @@ add grid ptr read_ptr
 
 ###############################################################################
 #
-# sort2(a, b)
-# returns with a <= b
-#
-
-# @fn naked sort2()
-# @jle ~1 ~2 ~0
-# @cpy ~1 tmp
-# @cpy ~2 ~1
-# @cpy tmp:0 ~2
-# jf 0 ~0
-# @endfn
-
-###############################################################################
-#
 # find_s_e_nodes(id, n_adj1, n_adj2)
 #
-# Find nodes adjacent to @id but skip over n_adj1 or n_adj2,
+# Find nodes adjacent to @id but aren't in the set {n_adj1,n_adj2}
 # (which are assumed to be known-adjacent nodes that we've already located)
 #   
 #   returns:
@@ -660,7 +584,7 @@ jt lc &loop_read_link
 @cpy 0 ~3
 @call &write_cell_coords
 
-out '\n'
+# write the grid data for (0,0), (0,l), and (1,0)
 
 @cpy grid write_00_ptr
 add grid 1 write_01_ptr
@@ -724,7 +648,6 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
-#@call &trace_loop_c
 
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
@@ -813,18 +736,6 @@ add c 1 ~3
 
 skip_writing_east:
 
-# @localstr wsgp_trace_fmt: "write_south_grid_ptr for r=%d, c=%d is address %d, rel address %d, calc address %d, ok? %d\n"
-# @cpy &wsgp_trace_fmt ~1
-# add r 1 ~2
-# @cpy c ~3
-# @cpy write_south_grid_ptr ~4
-# mul grid -1 ~5
-# add write_south_grid_ptr ~5 ~5
-# mul ~2 grid_dim ~6
-# add c ~6 ~6
-# eq ~6 ~5 ~7
-# @call &printf
-
 # write n_s into the grid
 @cpy n_s write_south_grid_ptr:*0
 add write_south_grid_ptr 1 write_south_grid_ptr
@@ -869,14 +780,6 @@ abort_1:
 add ~1 1 ~2
 @cpy nid ~3
 @jmp &report_invalid_grid_structure_1
-
-# trace_loop_c:
-# @localstr trace_loop_c_fmt: "loop_c: r=%d c=%d nid=%d\n"
-# @cpy &trace_loop_c_fmt ~1
-# @cpy r ~2
-# @cpy c ~3
-# @cpy nid ~4
-# @jmp &printf
 
 @endfn
 
