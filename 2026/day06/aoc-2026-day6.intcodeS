@@ -287,7 +287,7 @@ mul M3 A_det_sgn ~1
 @cpy part2_node ~1
 @call &read_cell_coords
 add ~1 act_roffs ~1
-add ~2 act_roffs ~2
+add ~2 act_coffs ~2
 
 @callt debug_linalg_data &tld_print_p
 
