@@ -8,18 +8,21 @@ jf 0 &start
 @raw debug_add_links:0
 @raw debug_add_link:0
 @raw debug_print_links:0
-@raw debug_print_nodes_after:1
+@raw debug_print_nodes_after:0
+@raw debug_print_grid:0
+@raw debug_linalg_data:0
 start: rbo &heap_start
 
 ####################################################
 #
 # AOC 2026 Day 6 Intcode Solver (both parts)
 #
-# (Compared to day 4 this is a walk in the park.)
+# Compared to day 4 this seemed like it would have been a walk in the park.  Meanwhile, day 4
+# took me like a day to get working -- most of the time I spent was optimizing it -- while this one took nearly three.
 #
 # Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
 #
-# WARNING: Not very robust against non-conforming inputs.
+# WARNING: Not very robust against non-conforming inputs, but I did my best.
 #
 # Features:
 #
@@ -29,7 +32,13 @@ start: rbo &heap_start
 # Limitations:
 # - There must be at least 9 IDs
 # - There must not be ID 0 (actually, it might work, but it wasn't designed for)
-# - If your IDs are not contiguous then it will waste quite a bit of memory
+# - IDs must be contiguous with the possible exception of the part-2 solution node
+#   (you can break this rule under some circumstances, but it's tricky.)
+#
+# **NOTE**: Look at the execution options block.  There are a LOT of configuration options.
+#
+#
+#
 #
 # All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
 # of the input, where they are strictly forbidden.
@@ -44,15 +53,34 @@ start: rbo &heap_start
 
 ##########################
 #
-# EXECUTION OPTIONS BLOCK - Memory addresses 4-13
+# EXECUTION OPTIONS BLOCK - Memory addresses 4-20
 #
-# [4]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
-# [5]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
+# CONFIGURATION OPTIONS:
+#
+# [3]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
+# [4]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
 #                             This flag will normally have no effect unless RawOutput is enabled.
 #
-#  [6] [7]  Canonical X( 6)- and Y( 7)- coordinates for ID 1
-#  [8] [9]  Canonical X( 8)- and Y( 9)- coordinates for ID 2
-# [10][11]  Canonical X(10)- and Y(11)- coordinates for ID 3
+#  [5] [6]  Canonical X( 5)- and Y( 6)- coordinates for reference node 1 (default: 47,30)
+#  [7] [8]  Canonical X( 7)- and Y( 8)- coordinates for reference node 2 (default: 29,59)
+#  [9][10]  Canonical X( 9)- and Y(11)- coordinates for reference node 3 (default: 56,35)
+#  [11]   Reference node 1 ID (default: 1)
+#  [12]   Reference node 2 ID (default: 2)
+#  [13]   Reference node 3 ID (default: 3)
+#  [14]   Node to locate for part 2 (default: 2026)
+#
+# DEBUGGING/TRACING FLAGS:
+#  you can turn these on to see the inner workings of the program
+#  all of these are off by default. set them to 1 to turn them on.
+#
+#  [15] debug_add_links:    Trace additions of edges between pairs of nodes
+#  [16] debug_add_link:     Trace additions of single edges to the internal directed graph
+#  [17] debug_print_links:  After the input has been read, print information on nodes in the internal directed graph
+#  [18] debug_print_nodes_after:  After the grid has been built, print the internal directed graph again
+#  [19] debug_print_grid:   Print the node ID at each position in the grid
+#  [20] debug_linalg_data:  Print trace data about the linear algebra calculations performed to solve part 2.
+#
+#############################################################################
 
 # prepare for future math
 mul canon_x1 -1 scratch
@@ -116,6 +144,8 @@ add heap_size_inv -8 heap_size_inv
 
 @callt debug_print_nodes_after &print_links
 
+@callt debug_print_grid &print_grid
+
 #############################################################################
 #
 #     Compute part 1
@@ -166,12 +196,10 @@ hlt
 #   why is that?
 
 @raw M0:0 M1:0 M2:0 M3:0 A_det:0 A_det_sgn:0 A_det_mag:0 A_det_mag_neg:0
-@fn 0 compute_part2() local(term1, term2, act_roffs, act_coffs, A0, A1, A2, A3, ans_x, ans_y) global(read_cell_coords, part2_answer_x, part2_answer_y, canon_dx2, canon_dx3, canon_dy2, canon_dy3, ref1_id, ref2_id, ref3_id, part2_node, matmul2x2, M0,M1,M2,M3, A_det, A_det_abs, A_det_sgn, A_det_mag, A_det_mag_neg, report_unsolvable_collinear, div_by_a_det, canon_x1, canon_y1)
-# the previous line was getting WAY too long
-#@localraw  C0:0  C1:0  C2:0  C3:0
-#@localraw AI0:0 AI1:0 AI2:0 AI3:0
-# the actual inversion matrix
-@localraw MR0:0 MR1:0 MR2:0 MR3:0
+@raw MR0:0 MR1:0 MR2:0 MR3:0
+@fn 0 compute_part2() local(term1, term2, act_roffs, act_coffs, A0, A1, A2, A3, ans_x, ans_y) global(read_cell_coords, part2_answer_x, part2_answer_y, canon_dx2, canon_dx3, canon_dy2, canon_dy3, ref1_id, ref2_id, ref3_id, part2_node, matmul2x2, M0,M1,M2,M3, A_det, A_det_abs, A_det_sgn, A_det_mag, A_det_mag_neg, report_unsolvable_collinear, div_by_a_det, canon_x1, canon_y1, debug_linalg_data, tld_print_ca, tld_print_m, tld_print_mr, MR0,MR1,MR2,MR3, tld_print_p, tld_print_mp_t_p2)
+
+# time to do some linear algebra!
 
 # first, read the 3 coordinates we need
 @cpy ref1_id ~1
@@ -191,10 +219,6 @@ add ~2 act_coffs A3
 
 # find the D4 linear (not affine!) inversion matrix M such that MA=C
 
-# @cpy canon_dx2 C0
-# @cpy canon_dx3 C1
-# @cpy canon_dy2 C2
-# @cpy canon_dy3 C3
 @cpy canon_dx2 ~1
 @cpy canon_dx3 ~2
 @cpy canon_dy2 ~3
@@ -202,10 +226,10 @@ add ~2 act_coffs A3
 
 # # compute A^-1 (except it's not divided by det yet)
 
-# @cpy A3    AI0
-# mul  A1 -1 AI1
-# mul  A2 -1 AI2
-# @cpy A0    AI3
+@cpy A0 ~9
+@cpy A1 ~10
+@cpy A2 ~11
+@cpy A3 ~12
 
 @cpy A3    ~5
 mul  A1 -1 ~6
@@ -217,8 +241,6 @@ mul A0 A3 term1
 mul ~6 A2 term2
 add term1 term2 A_det
 
-jf A_det &report_unsolvable_collinear
-
 # split A_det into sign and magnitude
 lt A_det 0 A_det_sgn
 mul A_det_sgn -2 A_det_sgn
@@ -226,11 +248,19 @@ add A_det_sgn  1 A_det_sgn
 mul A_det A_det_sgn A_det_mag
 mul A_det_mag -1 A_det_mag_neg
 
+@callt debug_linalg_data &tld_print_ca
+
+jf A_det &report_unsolvable_collinear
+
+#@callt debug_linalg_data &tld_print_C
+
 @call &matmul2x2
 @cpy ~1 M0
 @cpy ~2 M1
 @cpy ~3 M2
 @cpy ~4 M3
+
+@callt debug_linalg_data &tld_print_m
 
 # divide by A_det_mag or bust
 
@@ -250,10 +280,16 @@ mul M3 A_det_sgn ~1
 @callt ~1 &div_by_a_det
 @cpy ~1 MR3
 
+@callt debug_linalg_data &tld_print_mr
+
 # okay, at this point, MR is the properly-reduced-by-det(A) inverse linear transformation matrix
 
 @cpy part2_node ~1
 @call &read_cell_coords
+add ~1 act_roffs ~1
+add ~2 act_roffs ~2
+
+@callt debug_linalg_data &tld_print_p
 
 # multiply M * P
 mul MR0 ~1 term1
@@ -262,6 +298,12 @@ add term1 term2 ans_x
 mul MR2 ~1 term1
 mul MR3 ~2 term2
 add term1 term2 ans_y
+
+@cpy ans_x ~1
+@cpy ans_y ~2
+@cpy canon_x1 ~3
+@cpy canon_y1 ~4
+@callt debug_linalg_data &tld_print_mp_t_p2
 
 # these coordinates are relative to canon_x1 and canon_y1
 add canon_x1 ans_x part2_answer_x
@@ -409,77 +451,6 @@ add rlc 4 rl4
 
 ###############################################################################
 #
-# is_cell_linked_to(id, seek)
-
-# @fn 1 is_cell_linked_to(id, seek) local(lc, ptr) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
-# mul id NODE_STRIDE ptr
-# add ptr &node_table rlc
-# add rlc 1 rlp
-# @cpy rlc:*0 lc
-# jf lc &trash
-
-# loop:
-# eq rlp:*0 seek return0
-# jt return0 &auto__return
-# add rlp 1 rlp
-# add lc -1 lc
-# jt lc &loop
-# @return
-
-# trash:
-# @cpy lc ~2
-# @cpy id ~3
-# @jmp &report_invalid_grid_structure_1
-# @endfn
-
-###############################################################################
-#
-# read_cell_links_ex(id, seek)
-#
-# Read the specified cell ID and scan to see if links to the specified node
-# returns: num_links, l1, l2, l3, l4, found
-#          ~1         ~2  ~3  ~4  ~5, ~6
-
-# @fn 6 read_cell_links_ex(id, seek) local(ptr) global(node_table, NODE_STRIDE)
-# @cpy seek seek_id
-# mul id NODE_STRIDE ptr
-# add ptr &node_table rlc
-# add rlc 1 rl1
-# add rlc 2 rl2
-# add rlc 3 rl3
-# add rlc 4 rl4
-# @cpy rlc:*0 return0
-# @cpy rl1:*0 return1
-# @cpy rl2:*0 return2
-# @cpy rl3:*0 return3
-# @cpy rl4:*0 return4
-# # TODO: figure out if this is fewer instructions than an indirection-based dispatch table
-# mul return0 -7 ptr
-# add ptr 28 ptr
-# add ptr &dispatch ~0
-# # return0=4: displacement 28-28=0
-# # return0=3: displacement 28-21=7
-# # return0=2: displacement 28-14-14
-# # return0=1: displacement 28- 7=21
-# jf 0 ~0
-# dispatch:
-# # eq  instruction is 4 words: opcode, arg1, arg2, dest
-# # jmp instruction is 3 words: opcode, arg, target
-# # 0
-# eq return4 seek_id return5
-# jt return5 &auto__return
-# # 7
-# eq return3 seek_id return5
-# jt return5 &auto__return
-# # 14
-# eq return2 seek_id return5
-# jt return5 &auto__return
-# # 21
-# eq return1 seek_id return5
-# @endfn
-
-###############################################################################
-#
 # read_cell_coords(id)
 #
 # Reads the coordinates for the specified cell
@@ -514,19 +485,7 @@ node_exists:
 #
 # Sets the coordinates for the specified cell
 
-@fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y)
-
-out 16
-out ~-5
-out ':'
-out 16
-out id
-out '@'
-out 16
-out row
-out 16
-out col
-out 32
+@fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, printf)
 
 mul id NODE_STRIDE ptr
 add ptr &node_table ptr
@@ -551,23 +510,9 @@ add grid ptr read_ptr
 
 ###############################################################################
 #
-# sort2(a, b)
-# returns with a <= b
-#
-
-# @fn naked sort2()
-# @jle ~1 ~2 ~0
-# @cpy ~1 tmp
-# @cpy ~2 ~1
-# @cpy tmp:0 ~2
-# jf 0 ~0
-# @endfn
-
-###############################################################################
-#
 # find_s_e_nodes(id, n_adj1, n_adj2)
 #
-# Find nodes adjacent to @id but skip over n_adj1 or n_adj2,
+# Find nodes adjacent to @id but aren't in the set {n_adj1,n_adj2}
 # (which are assumed to be known-adjacent nodes that we've already located)
 #   
 #   returns:
@@ -617,7 +562,7 @@ jt lc &loop_read_link
 #
 # Build the grid.
 
-@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, c_adj, n_adj1, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nid, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to)
+@fn 0 build_grid() local(r, c, n_n, n_w, n_s, n_e, c_adj, n_adj1, n_adj2, prevcol0, prevcol1, curcol0, curcol1, nextcol0, nid, dim_limit) global(grid, grid_dim, find_corner, read_cell_links, read_cell_links_ex, write_cell_coords, read_grid_id, find_s_e_nodes, assertion_failed_line, assertion_failed, report_invalid_grid_structure_1, read_cell_link_count, is_cell_linked_to, printf)
 
 # prep the first row
 
@@ -639,7 +584,7 @@ jt lc &loop_read_link
 @cpy 0 ~3
 @call &write_cell_coords
 
-out '\n'
+# write the grid data for (0,0), (0,l), and (1,0)
 
 @cpy grid write_00_ptr
 add grid 1 write_01_ptr
@@ -662,11 +607,6 @@ add grid_dim -1 dim_limit
 
 loop_r:
 # =====================================================================================
-out 'r'
-out '='
-out 16
-out r
-out 32
 
 @cpy curcol0 prevcol0
 @cpy curcol1 prevcol1
@@ -690,6 +630,12 @@ add  r 1 ~2
 @cpy 0   ~3
 @call &write_cell_coords
 
+# update the grid
+@cpy write_south_grid_ptr write_r0_ptr
+@cpy n_s write_r0_ptr:*0
+add write_r0_ptr 1 write_south_grid_ptr 
+
+
 # n_s will be the new column 0 at the beginning of the next loop
 @cpy n_s nextcol0
 
@@ -702,13 +648,6 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
-out 'L'
-out 16
-out r
-out 16
-out c
-out 16
-out nid
 
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
@@ -801,6 +740,7 @@ skip_writing_east:
 @cpy n_s write_south_grid_ptr:*0
 add write_south_grid_ptr 1 write_south_grid_ptr
 
+
 # and update its coordinates
 @cpy n_s ~1
 add r 1 ~2
@@ -824,6 +764,7 @@ add r 1 r
 @jeq r dim_limit &auto__return
 
 # okay, we need to read curcol1 from (r, 1)
+# (note that we've already incremented r)
 # everything else is set up for us
 
 @cpy r ~1
@@ -839,6 +780,7 @@ abort_1:
 add ~1 1 ~2
 @cpy nid ~3
 @jmp &report_invalid_grid_structure_1
+
 @endfn
 
 ######################################################
@@ -1011,7 +953,6 @@ mul ~1 -1 ~1
 # fall through to print_nonnegative_decimal
 
 # print nonnegative decimal number (negative numbers will not be printed)
-# changing this to support negatives would be easy but I don't need it
 @fn 0 print_nonnegative_decimal(n) global(print_next_decimal_digit)
 jf n &print_zero
 @cpy n ~1
@@ -1439,6 +1380,41 @@ add input_column 1 ~4
 @localstr msg: "Part 2 is unsolvable: the inverse linear matrix M=[[%d, %d],[%d, %d]]/%d is not a simple rotation matrix\n"
 @endfn
 
+@fn 0 print_grid() local(r, c) global(print_nonnegative_decimal, grid, grid_dim, printf)
+@localstr header:"Grid: (%dx%d starting at address %d)\n"
+@cpy &header ~1
+@cpy grid_dim ~2
+@cpy grid_dim ~3
+@cpy grid ~4
+@call &printf
+
+@cpy grid_dim r
+@cpy grid read_ptr
+loop_r:
+@cpy grid_dim c
+loop_c:
+@cpy read_ptr:*0 ~1
+add read_ptr 1 read_ptr
+@jge ~1 1000 &no_pad
+@jge ~1  100 &pad_1
+@jge ~1   10 &pad_2
+# pad_3
+out 32
+pad_2:
+out 32
+pad_1:
+out 32
+no_pad:
+@call &print_nonnegative_decimal
+out 32
+add c -1 c
+jt c &loop_c
+out '\n'
+add r -1 r
+jt r &loop_r
+out '\n'
+@endfn
+
 @fn 0 print_links() local(node_id) global(printf, grid_dim, grid_center, num_nodes, node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, heap_start)
 @localstr grid_info_fmt: "Grid size: %d nodes, side %d, center %d\n"
 @localstr node_entry_fmt: "Node %d: addr=%d lc=%d  links=[%d %d %d %d] x=%d y=%d\n"
@@ -1483,6 +1459,82 @@ add input_line 1 ~4
 add input_column 1 ~5
 @call &printf
 @endfn
+
+@fn 0 tld_print_ca(c0,c1,c2,c3, adj0,adj1,adj2,adj3, a0,a1,a2,a3) global(printf, a_det, a_det_mag, a_det_mag_neg, a_det_sgn)
+@localstr c_fmt: "linalg: C=[[%d, %d],[%d,%d]]\n"
+@cpy &c_fmt ~1
+@cpy c0 ~2
+@cpy c1 ~3
+@cpy c2 ~4
+@cpy c3 ~5
+@call &printf
+@localstr a_fmt: "linalg: A=[[%d, %d],[%d,%d]]\n"
+@cpy &a_fmt ~1
+@cpy a0 ~2
+@cpy a1 ~3
+@cpy a2 ~4
+@cpy a3 ~5
+@call &printf
+
+@localstr adj_fmt1: "linalg: det(A)=%d |det(A)|=%d -|det(A)|=%d sgn(det(A))=%d\n"
+@localstr adj_fmt2: "linalg: A^-1=(1/%d)[[%d, %d],[%d,%d]]\n"
+@cpy &adj_fmt1 ~1
+@cpy A_det ~2
+@cpy A_det_mag ~3
+@cpy A_det_mag_neg ~4
+@cpy A_det_sgn ~5
+@call &printf
+@cpy &adj_fmt2 ~1
+@cpy A_det ~2
+@cpy adj0 ~3
+@cpy adj1 ~4
+@cpy adj2 ~5
+@cpy adj3 ~6
+@call &printf
+
+@endfn
+
+@fn 0 tld_print_m() global(printf, M0, M1, M2, M3, A_det)
+@localstr fmt: "linalg: M=(1/%d)[[%d, %d],[%d,%d]]\n"
+@cpy &fmt ~1
+@cpy A_det ~2
+@cpy M0 ~3
+@cpy M1 ~4
+@cpy M2 ~5
+@cpy M3 ~6
+@call &printf
+@endfn
+
+@fn 0 tld_print_mr() global(printf, MR0, MR1, MR2, MR3)
+@localstr fmt: "linalg: MR=[[%d, %d],[%d,%d]]\n"
+@cpy &fmt ~1
+@cpy MR0 ~2
+@cpy MR1 ~3
+@cpy MR2 ~4
+@cpy MR3 ~5
+@call &printf
+@endfn
+
+@fn 0 tld_print_p(x, y) global(printf)
+@localstr fmt: "linalg: P=[[%d],[%d]]\n"
+@cpy &fmt ~1
+@cpy x ~2
+@cpy y ~3
+@call &printf
+@endfn
+
+@fn 0 tld_print_mp_t_p2(x, y, tx, ty) global(printf)
+@localstr fmt: "linalg: MP=[[%d],[%d]] T=[[%d],[%d]] MP+T=[[%d],[%d]]\n"
+@cpy &fmt ~1
+@cpy x ~2
+@cpy y ~3
+@cpy tx ~4
+@cpy ty ~5
+add tx x ~6
+add ty y ~7
+@call &printf
+@endfn
+
 
 ###################################################################################
 # Strings
