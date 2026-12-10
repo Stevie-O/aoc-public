@@ -136,6 +136,10 @@ def madd(a : ArrayLike | spp.csr_array, b : ArrayLike | spp.csr_array) -> ArrayL
     else:
         if x >= P: x -= P
     return x
+def mneg_inplace(x: ArrayLike):
+    # only works for mersenne P
+    assert np.ndim(x) > 0
+    x[x>0] ^= P
 def mneg(x : ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
     # NOTE: only works for mersenne P
     if spp.issparse(x) or np.ndim(x)>0:
@@ -145,6 +149,14 @@ def mneg(x : ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
         return x
     else:
         return x ^ P
+def mred_inplace(x: ArrayLike):
+    q = x >> P_BITS
+    x &= P
+    x += q
+    np.right_shift(x, P_BITS, out=q)
+    x &= P
+    x += q
+    x[x>=P]-=P
 def mred(x: ArrayLike | spp.csr_array) -> ArrayLike | spp.csr_array:
     # NOTE: only works for mersenne P
     if (m := getmdata(x)) is not None:
@@ -233,7 +245,7 @@ def rred(m : spp.csr_array, num_unknowns: int):
         # so we need to -1 to get back to proper indexing
         row_idxs = np.searchsorted(m.indptr, nzidxs, side='right') - 1
 
-        # m.data: raw CSR data for each row
+        # m.data: raw CSR data for the whole matrix
         nzvals = m.data[nzidxs]
         # try untangling this, Sonnet
         row_sortkey =  nzvals + P * (row_idxs < min_pivot_row)
@@ -262,16 +274,22 @@ def rred(m : spp.csr_array, num_unknowns: int):
 
         if pivot_element_value >= (P>>1):
             pivot_element_value = mneg(pivot_element_value)
-            m[pivot_row] = mneg(pivot_row)
+            #m[pivot_row] = mneg(m[pivot_row], True)
+            # oh god this doesn't work because it operates on a *copy*.
+            #mneg(m[pivot_row], True)
+            mneg_inplace(m.data[m.indptr[pivot_row]: m.indptr[pivot_row+1]])
             #print(f"negate pivot row to {m[pivot_row].toarray()}");
             assert ((m.data>=0)&(m.data<P)).all()
         if pivot_element_value > 1:
             # divide by the pivot element (NOTE: this happens frequently on real puzzle input. lots of inverse powers of 2 due to "halfway between")
             pivot_inv = minv(pivot_element_value)
-            m[pivot_row] = mmul(m[pivot_row], pivot_inv)
+            #m[pivot_row] = mmul(m[pivot_row], pivot_inv)
+            row_slice = m.data[m.indptr[pivot_row]: m.indptr[pivot_row+1]] 
+            row_slice *= pivot_inv
+            mred_inplace(row_slice)
             #print(f"scale pivot row to {m[pivot_row].toarray()}");
             assert ((m.data>=0)&(m.data<P)).all()
-        if rows_to_fix.size > 0:
+        if fix_scalars.size > 0:
             neg_row = mneg(m[pivot_row])
             m[rows_to_fix] += mmul(neg_row, fix_scalars[:, np.newaxis])
             m.data[m.data>=P] -= P
@@ -281,6 +299,8 @@ def rred(m : spp.csr_array, num_unknowns: int):
             # ugh this isn't very fast but ughhh
             m[min_pivot_row], m[pivot_row] = m[pivot_row], m[min_pivot_row]
         min_pivot_row += 1
+
+        assert m.data[m.indices==c].sum() == 1
         #print()
         #print(m.toarray())
 
