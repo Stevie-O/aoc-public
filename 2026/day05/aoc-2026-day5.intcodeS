@@ -1,0 +1,660 @@
+jf 0 &start
+@raw raw_output: 0 use_dle:1
+start: rbo &seen_map
+
+####################################################
+#
+# AOC 2026 Day 5 Intcode Solver (both parts)
+#
+# This one is thorny in its own way.
+#
+# Input is in ASCII (UTF-32/UCS-4), output is in ASCII (UTF-32/UCS-4).
+#
+# Features:
+#
+# - Solves both parts
+# - No hard limit on input size, although the 4-digit limit is a very severe practical limitation
+#   and also it will require a lot of memory if you give it a lot of buttons
+#
+# Limitations:
+# - Only supports buttons that do single-digit operations.
+# - [/1] is not accepted as a valid button
+#
+# All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
+# of the input, where they are strictly forbidden.
+#
+# If the input does not end in a newline, EOF may be reported via any of these means:
+#
+# - A blank line
+# - 0x00 (ASCII NUL)
+# - 0x1A (Ctrl-Z, ASCII SB; MS-DOS or CPM end-of-file indicator)
+# - 0x04 (Ctrl-D, ASCII EOT; Default EOF replacement character on *nix-style TTY drivers)
+# - a negative number (`EOF` constant returned by `fgetc`, `getc`, or `getchar`; see `stdio.h`)
+
+##########################
+#
+# EXECUTION OPTIONS BLOCK - Memory addresses 4-20
+#
+# CONFIGURATION OPTIONS:
+#
+# [3]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
+# [4]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
+#                             This flag will normally have no effect unless RawOutput is enabled.
+
+#############################################################################
+
+# there are up to 10000 distinct cases, 0-9999
+rbo visited_array_size:10000
+add &seen_map visited_array_size heap_end
+
+#############################################################################
+#
+# Read puzzle input
+#
+
+read_next_button:
+@call &read_button_spec
+read_next_line:
+
+# read:
+#   - an integer terminated by '-', or
+#   - a blank line/immediate EOF
+@cpy '-' ~1
+@cpy 0 ~2
+@cpy 1 ~3
+@cpy -1 ~4
+@call &read_nonnegative_integer_checked
+@jlt ~1 1 &input_complete
+@call &ensure_node_exists
+
+@cpy ~1 current_node_id
+
+read_next_link:
+
+# read an integer terminated by ',' or a newline
+@cpy ',' ~1
+@cpy 0 ~2
+@cpy -1 ~3
+@cpy -1 ~4
+@call &read_nonnegative_integer_checked
+@cpy ~2 link_read_status
+@call &ensure_node_exists
+
+@cpy current_node_id ~2
+@call &add_links
+
+@jeq link_read_status  1 &read_next_link
+@jeq link_read_status -1 &read_next_line
+# must be EOF
+
+input_complete:
+
+@cpy 0 ~0
+
+rbo NODE_STRIDE
+add heap_size 8 heap_size
+add heap_size_inv -8 heap_size_inv
+
+@call &init_grid
+
+@callt debug_print_links &print_links
+
+@call &build_grid
+
+@callt debug_print_nodes_after &print_links
+
+@callt debug_print_grid &print_grid
+
+#############################################################################
+#
+#     Compute part 1
+
+@call &compute_part1
+@cpy &str_part1_answer_fmt ~1
+@cpy part1_answer ~2
+@call &printf
+
+#############################################################################
+#
+
+@call &compute_part2
+
+#############################################################################
+#
+# Print answers and halt
+#
+
+@cpy &str_part2_answer_fmt ~1
+@cpy part2_answer_x ~2
+@cpy part2_answer_y ~3
+@call &printf
+
+hlt
+
+##############################################################################
+#
+# compute_part1()
+#
+
+@fn 0 compute_part1() global(read_grid_id, grid_center, part1_answer)
+
+@cpy grid_center ~1
+@cpy grid_center ~2
+@call &read_grid_id
+@cpy ~1 part1_answer
+@endfn
+
+button_spec_dfa:
+# [9] [*9] [/2] [1->9] [oct] [bksp]
+# [dig] [*dig] [/dig2] [dig->dig] ['oct'] ['bksp']
+@raw button_spec_dfa
+
+@fn 0 read_button_spec() local(in_ch, state1, state2, dig1, dig2) global(input_line, input_column, report_unexpected_character)
+@cpy 0 state
+
+read_loop:
+in in_ch
+add input_column 1 input_column
+@jlt in_ch 32 &got_nonprint
+# echo it
+out in_ch
+@jeq in_ch 'r' &got_r
+@jeq in_ch 'o' &got_o
+@jeq in_ch 'y' &got_y
+@jeq in_ch 'g' &got_g
+@jeq in_ch 'b' &got_b
+@jeq in_ch 'v' &got_v
+@jmp &invalid_input
+
+got_nonprint:
+@jeq in_ch '\r' &got_cr
+@jeq in_ch '\n' &got_nl
+@jeq in_ch 0 &got_eof
+@jeq in_ch -1 &got_eof
+@jeq in_ch 4 &got_eof
+@jeq in_ch 27 &got_eof
+
+invalid_input:
+
+@cpy in_ch ~3
+@jmp &report_unexpected_character
+[9] [*9] [/2] [1->9] [oct] [bksp]
+
+@localraw DFA:
+@localraw STATE_SEEK_SPACE
+
+
+###############################################################################
+#
+# find_corner()
+#
+# return the ID of a corner node.
+
+@fn 1 find_corner() local(dummy, link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
+
+# first local aliases return0, causing the function to break
+@reference dummy
+
+@cpy 1 return0
+add &node_table NODE_STRIDE read_ptr
+
+loop:
+@cpy read_ptr:*0 link_count
+@jlt link_count 3 &found_it
+add read_ptr NODE_STRIDE read_ptr
+add return0 1 return0
+@jmp &loop
+
+found_it:
+@jeq link_count 2 &auto__return
+# code 1: No node has exactly 2 edges
+# code 2: A node exists with exactly 1 link
+add link_count 1 ~2
+@cpy return0 ~3
+@jmp &report_invalid_grid_structure_1
+
+@endfn
+
+############################################################################################
+# output.lib
+# version 20251205-0001
+
+############################################################################################
+#
+#  output_integer(value)
+#
+# in ASCII mode, prints value in ASCII
+# in raw mode, outputs value directly
+# if raw mode is enabled and use_dle is on, raw values are prefixed with 0x10 (DLE)
+
+@fn 0 output_integer(value) global(print_decimal, raw_output, use_dle)
+
+jt raw_output &do_raw_output
+# this works ONLY when both routines have the same number of locals+parameters
+# UPDATE: tail-call doesn't actually work correctly because the relative base register (i.e. stack pointer) isn't adjusted correctly.
+@cpy value ~1
+@cpy &no_raw_output ~0
+@jmp &print_decimal
+
+do_raw_output:
+
+jf use_dle &no_dle
+out 16
+no_dle:
+out value
+
+no_raw_output:
+
+@endfn
+
+# print possibly-negative decimal number
+print_decimal:
+lt ~1 0 _print_decimal_is_negative
+jf _print_decimal_is_negative:0 &print_nonnegative_decimal
+out '-'
+mul ~1 -1 ~1
+# fall through to print_nonnegative_decimal
+
+# print nonnegative decimal number (negative numbers will not be printed)
+@fn 0 print_nonnegative_decimal(n) global(print_next_decimal_digit)
+jf n &print_zero
+@cpy n ~1
+@cpy 1 ~2
+@call &print_next_decimal_digit
+@jmp &exitfun
+print_zero: out '0'
+exitfun:
+@endfn
+
+@fn 1 print_next_decimal_digit(n, mask) local(dig, negmask)
+
+# PRECONDITIONS: n >= mask, mask is a power of 10
+# POSTCONDITIONS: upon return, ~1 has all powers of 10 greater than mask removed
+
+@cpy n ~1
+@jlt n mask &exitfn
+
+mul mask 10 ~2
+@call &print_next_decimal_digit
+@cpy ~1 n
+
+mul mask -1 negmask
+@cpy '0' dig
+compute_digit:
+@jlt n mask &done_compute_digit
+add dig 1 dig
+add n negmask n
+@jmp &compute_digit
+done_compute_digit:
+
+out dig
+
+exitfn:
+@cpy n return0
+@endfn
+
+
+# GOTCHA: return parameters and incoming arguments share stack space, so be careful
+
+#########################################################
+#
+# print_string(&str)
+
+@fn 0 print_string(string_address) local(strlen, tmpchar)
+
+@cpy string_address read_strlen
+add read_strlen:*0 0 strlen
+add 1 string_address string_reader
+message_print_loop:
+add string_reader:*0 0 tmpchar
+add string_reader 1 string_reader
+out tmpchar
+add strlen -1 strlen
+jt strlen &message_print_loop
+
+@endfn
+
+#########################################################
+#
+# printf(&str, ...)
+#
+# TODO: experiment with using NUL-terminated strings instead.
+
+@fn 0 printf(format_string, arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14, arg15) global(output_integer)
+
+@reference arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15
+@cpy 0 arg_shift
+@cpy format_string read_length_ptr
+@cpy read_length_ptr:*0 format_string_length
+jf format_string_length:0 &exit_fn
+add format_string 1 read_string_ptr
+
+process_next_char:
+@cpy read_string_ptr:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &process_format
+out next_char:0
+@jmp &advance_loop
+process_format:
+@cpy read_string_ptr read_string_ptr2
+@cpy read_string_ptr2:*0 next_char
+add read_string_ptr 1 read_string_ptr
+add format_string_length -1 format_string_length
+@jeq next_char '%' &format_literal_percent
+@jeq next_char 'c' &format_char
+@jeq next_char 'C' &format_printable_char
+# assume %d by default
+
+format_integer:
+@cpy arg0 ~1
+@call &output_integer
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+format_literal_percent:
+out '%'
+@jmp &advance_loop
+
+format_printable_char:
+@jge arg0 32 &format_char
+out '\\'
+@jeq arg0 '\n' &escape_n
+@jeq arg0 '\r' &escape_r
+@jeq arg0 0 &escape_0
+@jeq arg0 '\t' &escape_t
+out '\\'
+out 'd'
+@jmp &format_integer
+escape_n:
+@cpy 'n' arg0
+@jmp &format_char
+escape_r:
+@cpy 'r' arg0
+@jmp &format_char
+escape_0:
+@cpy '0' arg0
+@jmp &format_char
+escape_t:
+@cpy 't' arg0
+@jmp &format_char
+
+format_char:
+out arg0
+rbo 1
+add arg_shift -1 arg_shift
+@jmp &advance_loop
+
+advance_loop:
+jt format_string_length &process_next_char
+
+exit_fn:
+rbo arg_shift:0
+@endfn
+
+#####################################
+#
+# error routines. call with @jmp, not @call (well, @call is fine, but it's a waste)
+
+####################################
+#
+# assertion_failed()
+#
+# Print out "Error: Assertion failed on line <line number>" and halt.
+
+@reference assertion_failed_line
+assertion_failed:
+@cpy &str_assertion_failed_fmt ~1
+@cpy assertion_failed_line:0 ~2
+@jmp &printf_error_and_die
+
+#####################################
+#
+# print_error_and_die(&str_message)
+#
+# Outputs "Error: " followed by the supplied message, then halts.
+#
+
+@reference print_error_and_die
+print_error_and_die:
+rbo 2
+@cpy &str_error ~1
+@call &print_string
+rbo -2
+# fall through to print_and_die
+@reference print_and_die
+
+#####################################
+#
+# print_and_die(&str_message)
+#
+# Outputs the supplied message, then halts.
+
+print_and_die:
+@call &print_string
+hlt
+
+#####################################
+#
+# printf_error_and_die(&str_format, ...)
+#
+# Outputs "Error: " followed by the formatted message, then halts.
+
+printf_error_and_die:
+# move the stack pointer far, far away so we don't trash the incoming parameters
+rbo 100
+@cpy &str_error ~1
+@call &print_string
+rbo -100
+# fall through to print_and_die
+@reference printf_and_die
+
+#####################################
+#
+# printf_and_die(&str_format, ...)
+#
+# Outputs the formatted message, then halts.
+
+printf_and_die:
+@call &printf
+hlt
+
+############################################################################################
+# input.lib
+# version 20251227-0001
+
+#############################################################################
+#
+# read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode)
+#
+# Read a nonnegative integer from stdin, doing additional validation
+#
+# expected_terminator (~1): the character that is expected to terminate the number
+# empty_mode          (~2): behavior if no characters are read
+#       0 = zero-length input is invalid. even if the expected terminator is read, it counts as unexpected.
+#       1 = zero-length input is valid, the returned value is zero
+# newline_mode        (~2): behavior if terminated by '\n'
+#       set to -1 if expected_terminator is '\n' and eof_mode is -1
+#       0 = newline is invalid and will be treated as any other invalid character
+#       1 = newline is valid if and only if it was the only character read
+#      -1 = newline is a valid alternate to expected_terminator
+# eof_mode            (~3): behavior if terminated by EOF
+#      -1 = treat EOF as newline
+#       0 = EOF is invalid and will generate an "unexpected EOF"
+#       1 = EOF is valid if it was read immediately
+#
+# Return values:
+#       ~1 = the value that was read (or 0 if no digits were read, but the read was still considered successful)
+#       ~2 = 1 if a value was successfully read
+#            0 if a blank input was successfully read (if empty_mode=0, this can only happen if newline_mode=1 or eof_mode=0 and we got newline/EOF)
+#           -1 if a value was successfully read and terminated by a newline instead of expected_terminator
+#           -2 if a value was successfully read and terminated by an EOF instead of expected_terminator
+
+@fn 2 read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode) local(status) global(read_nonnegative_integer, report_unexpected_character, report_unexpected_eof)
+
+@call &read_nonnegative_integer
+# set status to 1 if we read a value, else 0
+lt 0 ~2 status
+@jeq ~3 expected_terminator &got_expected_terminator
+@jeq ~3 '\n' &got_newline
+jf ~3 &got_eof
+# we didn't get the expected terminator, a newline, *or* EOF. bail.
+@jmp &report_unexpected_character
+
+got_expected_terminator:
+# if empty_mode is 1, we always accept the expected terminator
+jt empty_mode &exit_fn
+# if empty_mode is 0, we accept only if we read a value
+jt status &exit_fn
+@jmp &report_unexpected_character
+
+got_eof:
+# if eof_mode is 0, eof is unexpected
+jf eof_mode &report_unexpected_eof
+# if eof_mode is -1, eof is treated like a newline
+@jlt eof_mode 0 &got_newline
+# if eof_mode is 1, eof is valid only if we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_eof
+
+got_newline:
+# if newline_mode is 0, treat it as an invalid character
+jf newline_mode &report_unexpected_character
+jf status &no_adjust_status
+eq ~3 0 actually_eof
+add status actually_eof:0 status
+mul status -1 status
+no_adjust_status:
+# if newline_mode is -1, it acts like expected_terminator
+@jlt newline_mode 0 &got_expected_terminator
+# otherwise, newline_mode is 1, and it's only valid when we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_character
+
+exit_fn:
+@cpy ~1 return0
+@cpy status return1
+
+@endfn
+
+############################################################################################
+# input.lib
+# version 20251227-0001
+
+# 0-based line and column number for stdin
+# pending_newline is 1 if a previous input operation saw a newline
+@raw pending_newline: 0 input_line: 0 input_column: 0
+
+#############################################################################
+#
+# Read a nonnegative integer from input.
+#
+# Return values:
+#    ~1 - the value that was read, -or- 0 if no digits were read
+#    ~2 - the number of digits that were read
+#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
+#
+# Revision history:
+# - Version 20251227-0001:
+#   Most inputs are digits, so check for >= '0' FIRST.
+#   This increases the size of the program slightly, but it reduces the number of instructions that
+#   must be executed for each digit by 6.  That adds up a *lot*
+# - Initial version: 
+#    I didn't think to keep track of it
+
+@fn 3 read_nonnegative_integer() local(acc, digit_count, ch) global(pending_newline, input_line, input_column)
+
+@cpy 0 acc
+@cpy 0 digit_count
+
+# if the last read terminated in '\n', increment the line number and reset the column
+jf pending_newline &read_loop
+@cpy 0 pending_newline
+add input_line 1 input_line
+@cpy 0 input_column
+
+read_loop:
+in ch
+@jge ch '0' &probably_digit
+@jeq ch '\r' &read_loop
+@jle ch 4 &handle_eof
+@jeq ch 26 &handle_eof
+add input_column 1 input_column
+@jmp &terminate
+probably_digit:
+add input_column 1 input_column
+@jgt ch '9' &terminate
+add digit_count 1 digit_count
+add ch -'0' ch
+mul acc 10 acc
+add acc ch acc
+@jmp &read_loop
+
+handle_eof:
+@cpy 0 ch
+
+terminate:
+# if we stopped because of a newline, set things up so we'll increment the line number and reset the column number on the next read
+# not only is doing it that way slightly easier, it means that error messages caused by an unexpected newline won't be reported
+# against the wrong line
+eq ch '\n' pending_newline
+
+# with no parameters:
+# 	acc and return0 are aliased
+#   digit_count and return1 are aliased
+#   ch and return2 are aliased
+#
+# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
+# in the code.
+
+@reference return0 return1 return2
+
+@endfn
+
+report_unexpected_character:
+# having this jump makes eof_mode easier to implement
+jf ~3 &report_unexpected_eof
+@cpy &str_unexpected_character_in_input_fmt ~1
+@cpy ~3 ~2
+add input_line 1 ~3
+add input_column 1 ~4
+@jmp &printf_error_and_die
+
+report_unexpected_eof:
+@cpy &str_unexpected_end_of_file_fmt ~1
+add input_line 1 ~2
+add input_column 1 ~3
+@jmp &printf_error_and_die
+
+###################################################################################
+# Strings
+
+@str str_error: "Error: "
+@str str_unexpected_character_in_input_fmt: "Unexpected character '%C' in input at line %d, column %d\n"
+@str str_unexpected_end_of_file_fmt: "Unexpected end-of-file in input at line %d, column %d\n"
+@str str_assertion_failed_fmt: "Assertion failed on line %d\n"
+@str str_part1_answer_fmt: "Part 1: %d\n"
+@str str_part2_answer_fmt: "Part 2: %d\n"
+
+###################################################################################
+
+@raw part1_answer:0 part2_answer:0
+#@raw input_column:0 input_line:0
+#@raw in_ch:0 saw_eof:0
+
+@raw scratch:0
+
+@raw disp_int: 0
+@raw disp_str_d1: 0 disp_str_d2: 0 disp_str_d3 :0 disp_str_d4:'0'  disp_str_len: 1
+
+@raw num_buttons:0 BUTTON_STRIDE:4
+# button struct:
+# [0] &function
+# [1] arg1
+# [2] arg2
+# [3] arg4
+
+@raw heap_end: 0
+
+seen_map:
