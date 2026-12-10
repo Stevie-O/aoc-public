@@ -7,9 +7,9 @@ jf 0 &start
 @raw part2_node: 2026
 @raw debug_add_links:0
 @raw debug_add_link:0
-@raw debug_print_links:1
-@raw debug_print_nodes_after:1
-@raw debug_print_grid:1
+@raw debug_print_links:0
+@raw debug_print_nodes_after:0
+@raw debug_print_grid:0
 @raw debug_linalg_data:1
 start: rbo &heap_start
 
@@ -171,15 +171,10 @@ hlt
 #   why is that?
 
 @raw M0:0 M1:0 M2:0 M3:0 A_det:0 A_det_sgn:0 A_det_mag:0 A_det_mag_neg:0
-@fn 0 compute_part2() local(term1, term2, act_roffs, act_coffs, A0, A1, A2, A3, ans_x, ans_y) global(read_cell_coords, part2_answer_x, part2_answer_y, canon_dx2, canon_dx3, canon_dy2, canon_dy3, ref1_id, ref2_id, ref3_id, part2_node, matmul2x2, M0,M1,M2,M3, A_det, A_det_abs, A_det_sgn, A_det_mag, A_det_mag_neg, report_unsolvable_collinear, div_by_a_det, canon_x1, canon_y1, debug_linalg_data, tld_print_c)
+@raw MR0:0 MR1:0 MR2:0 MR3:0
+@fn 0 compute_part2() local(term1, term2, act_roffs, act_coffs, A0, A1, A2, A3, ans_x, ans_y) global(read_cell_coords, part2_answer_x, part2_answer_y, canon_dx2, canon_dx3, canon_dy2, canon_dy3, ref1_id, ref2_id, ref3_id, part2_node, matmul2x2, M0,M1,M2,M3, A_det, A_det_abs, A_det_sgn, A_det_mag, A_det_mag_neg, report_unsolvable_collinear, div_by_a_det, canon_x1, canon_y1, debug_linalg_data, tld_print_ca, tld_print_m, tld_print_mr, MR0,MR1,MR2,MR3, tld_print_p, tld_print_mp_t_p2)
 
 # time to do some linear algebra!
-
-# the previous line was getting WAY too long
-#@localraw  C0:0  C1:0  C2:0  C3:0
-#@localraw AI0:0 AI1:0 AI2:0 AI3:0
-# the actual inversion matrix
-@localraw MR0:0 MR1:0 MR2:0 MR3:0
 
 # first, read the 3 coordinates we need
 @cpy ref1_id ~1
@@ -208,9 +203,12 @@ add ~2 act_coffs A3
 @cpy canon_dy2 ~3
 @cpy canon_dy3 ~4
 
-@callt debug_linalg_data &tld_print_C
-
 # # compute A^-1 (except it's not divided by det yet)
+
+@cpy A0 ~9
+@cpy A1 ~10
+@cpy A2 ~11
+@cpy A3 ~12
 
 # @cpy A3    AI0
 # mul  A1 -1 AI1
@@ -227,8 +225,6 @@ mul A0 A3 term1
 mul ~6 A2 term2
 add term1 term2 A_det
 
-jf A_det &report_unsolvable_collinear
-
 # split A_det into sign and magnitude
 lt A_det 0 A_det_sgn
 mul A_det_sgn -2 A_det_sgn
@@ -236,11 +232,19 @@ add A_det_sgn  1 A_det_sgn
 mul A_det A_det_sgn A_det_mag
 mul A_det_mag -1 A_det_mag_neg
 
+@callt debug_linalg_data &tld_print_ca
+
+jf A_det &report_unsolvable_collinear
+
+#@callt debug_linalg_data &tld_print_C
+
 @call &matmul2x2
 @cpy ~1 M0
 @cpy ~2 M1
 @cpy ~3 M2
 @cpy ~4 M3
+
+@callt debug_linalg_data &tld_print_m
 
 # divide by A_det_mag or bust
 
@@ -260,10 +264,14 @@ mul M3 A_det_sgn ~1
 @callt ~1 &div_by_a_det
 @cpy ~1 MR3
 
+@callt debug_linalg_data &tld_print_mr
+
 # okay, at this point, MR is the properly-reduced-by-det(A) inverse linear transformation matrix
 
 @cpy part2_node ~1
 @call &read_cell_coords
+
+@callt debug_linalg_data &tld_print_p
 
 # multiply M * P
 mul MR0 ~1 term1
@@ -272,6 +280,12 @@ add term1 term2 ans_x
 mul MR2 ~1 term1
 mul MR3 ~2 term2
 add term1 term2 ans_y
+
+@cpy ans_x ~1
+@cpy ans_y ~2
+@cpy canon_x1 ~3
+@cpy canon_y1 ~4
+@callt debug_linalg_data &tld_print_mp_t_p2
 
 # these coordinates are relative to canon_x1 and canon_y1
 add canon_x1 ans_x part2_answer_x
@@ -525,12 +539,13 @@ node_exists:
 # Sets the coordinates for the specified cell
 
 @fn 0 write_cell_coords(id, row, col) local(ptr) global(node_table, NODE_STRIDE, NODE_FIELD_X, NODE_FIELD_Y, printf)
-@localstr wcc_fmt: "write_cell_coords(id=%d, r=%d, c=%d)\n"
-@cpy &wcc_fmt ~1
-@cpy id ~2
-@cpy row ~3
-@cpy col ~4
-@call &printf
+
+# @localstr wcc_fmt: "write_cell_coords(id=%d, r=%d, c=%d)\n"
+# @cpy &wcc_fmt ~1
+# @cpy id ~2
+# @cpy row ~3
+# @cpy col ~4
+# @call &printf
 
 mul id NODE_STRIDE ptr
 add ptr &node_table ptr
@@ -666,11 +681,6 @@ add grid_dim -1 dim_limit
 
 loop_r:
 # =====================================================================================
-out 'r'
-out '='
-out 16
-out r
-out 32
 
 @cpy curcol0 prevcol0
 @cpy curcol1 prevcol1
@@ -712,7 +722,7 @@ process_row:
 @cpy curcol1  nid
 
 loop_c:
-@call &trace_loop_c
+#@call &trace_loop_c
 
 # -----------------------------------------------------------------------------------------
 # nid is the current cell, at (r, c)
@@ -801,17 +811,17 @@ add c 1 ~3
 
 skip_writing_east:
 
-@localstr wsgp_trace_fmt: "write_south_grid_ptr for r=%d, c=%d is address %d, rel address %d, calc address %d, ok? %d\n"
-@cpy &wsgp_trace_fmt ~1
-add r 1 ~2
-@cpy c ~3
-@cpy write_south_grid_ptr ~4
-mul grid -1 ~5
-add write_south_grid_ptr ~5 ~5
-mul ~2 grid_dim ~6
-add c ~6 ~6
-eq ~6 ~5 ~7
-@call &printf
+# @localstr wsgp_trace_fmt: "write_south_grid_ptr for r=%d, c=%d is address %d, rel address %d, calc address %d, ok? %d\n"
+# @cpy &wsgp_trace_fmt ~1
+# add r 1 ~2
+# @cpy c ~3
+# @cpy write_south_grid_ptr ~4
+# mul grid -1 ~5
+# add write_south_grid_ptr ~5 ~5
+# mul ~2 grid_dim ~6
+# add c ~6 ~6
+# eq ~6 ~5 ~7
+# @call &printf
 
 # write n_s into the grid
 @cpy n_s write_south_grid_ptr:*0
@@ -858,13 +868,13 @@ add ~1 1 ~2
 @cpy nid ~3
 @jmp &report_invalid_grid_structure_1
 
-trace_loop_c:
-@localstr trace_loop_c_fmt: "loop_c: r=%d c=%d nid=%d\n"
-@cpy &trace_loop_c_fmt ~1
-@cpy r ~2
-@cpy c ~3
-@cpy nid ~4
-@jmp &printf
+# trace_loop_c:
+# @localstr trace_loop_c_fmt: "loop_c: r=%d c=%d nid=%d\n"
+# @cpy &trace_loop_c_fmt ~1
+# @cpy r ~2
+# @cpy c ~3
+# @cpy nid ~4
+# @jmp &printf
 
 @endfn
 
@@ -1545,13 +1555,78 @@ add input_column 1 ~5
 @call &printf
 @endfn
 
-@fn 0 tld_print_C(a,b,c,d) global(printf)
-@localstr fmt: "linalg: C=[[%d, %d],[%d,%d]]\n",
+@fn 0 tld_print_ca(c0,c1,c2,c3, adj0,adj1,adj2,adj3, a0,a1,a2,a3) global(printf, a_det, a_det_mag, a_det_mag_neg, a_det_sgn)
+@localstr c_fmt: "linalg: C=[[%d, %d],[%d,%d]]\n"
+@cpy &c_fmt ~1
+@cpy c0 ~2
+@cpy c1 ~3
+@cpy c2 ~4
+@cpy c3 ~5
+@call &printf
+@localstr a_fmt: "linalg: A=[[%d, %d],[%d,%d]]\n"
+@cpy &a_fmt ~1
+@cpy a0 ~2
+@cpy a1 ~3
+@cpy a2 ~4
+@cpy a3 ~5
+@call &printf
+
+@localstr adj_fmt1: "linalg: det(A)=%d |det(A)|=%d -|det(A)|=%d sgn(det(A))=%d\n"
+@localstr adj_fmt2: "linalg: A^-1=(1/%d)[[%d, %d],[%d,%d]]\n"
+@cpy &adj_fmt1 ~1
+@cpy A_det ~2
+@cpy A_det_mag ~3
+@cpy A_det_mag_neg ~4
+@cpy A_det_sgn ~5
+@call &printf
+@cpy &adj_fmt2 ~1
+@cpy A_det ~2
+@cpy adj0 ~3
+@cpy adj1 ~4
+@cpy adj2 ~5
+@cpy adj3 ~6
+@call &printf
+
+@endfn
+
+@fn 0 tld_print_m() global(printf, M0, M1, M2, M3, A_det)
+@localstr fmt: "linalg: M=(1/%d)[[%d, %d],[%d,%d]]\n"
 @cpy &fmt ~1
-@cpy a ~2
-@cpy b ~3
-@cpy c ~4
-@cpy d ~5
+@cpy A_det ~2
+@cpy M0 ~3
+@cpy M1 ~4
+@cpy M2 ~5
+@cpy M3 ~6
+@call &printf
+@endfn
+
+@fn 0 tld_print_mr() global(printf, MR0, MR1, MR2, MR3)
+@localstr fmt: "linalg: MR=[[%d, %d],[%d,%d]]\n"
+@cpy &fmt ~1
+@cpy MR0 ~2
+@cpy MR1 ~3
+@cpy MR2 ~4
+@cpy MR3 ~5
+@call &printf
+@endfn
+
+@fn 0 tld_print_p(x, y) global(printf)
+@localstr fmt: "linalg: P=[[%d],[%d]]\n"
+@cpy &fmt ~1
+@cpy x ~2
+@cpy y ~3
+@call &printf
+@endfn
+
+@fn 0 tld_print_mp_t_p2(x, y, tx, ty) global(printf)
+@localstr fmt: "linalg: MP=[[%d],[%d]] T=[[%d],[%d]] MP+T=[[%d],[%d]]\n"
+@cpy &fmt ~1
+@cpy x ~2
+@cpy y ~3
+@cpy tx ~4
+@cpy ty ~5
+add tx x ~6
+add ty y ~7
 @call &printf
 @endfn
 
