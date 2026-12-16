@@ -17,7 +17,13 @@ static string WorkDir;
 void Main()
 {
 	Util.NewProcess = true;
-	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day06");
+	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day05");
+	var input_path = Path.Combine(
+		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day05.txt"
+		WorkDir, "test1.txt"
+		);
+
+
 	var code_file = File.ReadAllText(Path.Combine(dir, "a.intcode"));
 	_memoryMap = File.ReadAllLines(Path.Combine(dir, "a.map"))
 		.Where(l => l.Trim().Length > 0 && !l.EndsWith("__auto__endfn")) // __auto__endfn almost always aliases with something else
@@ -53,12 +59,6 @@ void Main()
 		cpu = cpu.Patch((3, 1), (4, 1)
 			, (7, 1)
 			);
-
-	var input_path = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day06.txt"
-		//WorkDir, "example.txt"
-		);
-
 	var puzzle_input = File.ReadAllText(input_path);
 	//puzzle_input = "abcdefgh";
 	
