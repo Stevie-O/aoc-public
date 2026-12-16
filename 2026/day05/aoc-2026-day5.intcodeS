@@ -1,5 +1,6 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1
+@raw test_parser: 1
 start: rbo &seen_map
 
 ####################################################
@@ -13,19 +14,18 @@ start: rbo &seen_map
 # Features:
 #
 # - Solves both parts
-# - No hard limit on input size, although the 4-digit limit is a very severe practical limitation
-#   and also it will require a lot of memory if you give it a lot of buttons
+# - No hard limit on input size, although the 4-digit display limit is a very severe practical limitation
+#   and also it will slow down quite a bit if you give it a lot of duplicate buttons
+# - For fun and excitement, add a button labeled "[/0]" to your input!
 #
 # Limitations:
 # - Only supports buttons that do single-digit operations.
-# - [/1] is not accepted as a valid button
-#
-# All CRs ('\r' aka 13 or 0x0D) in input are **completely ignored** except at the very beginning
-# of the input, where they are strictly forbidden.
+# - The input must contain at least one button that is NOT any of the following: [*1] [*0] [/1]
+# 
+# CRs ('\r' aka 13 or 0x0D) in input are completely ignored.
 #
 # If the input does not end in a newline, EOF may be reported via any of these means:
 #
-# - A blank line
 # - 0x00 (ASCII NUL)
 # - 0x1A (Ctrl-Z, ASCII SB; MS-DOS or CPM end-of-file indicator)
 # - 0x04 (Ctrl-D, ASCII EOT; Default EOF replacement character on *nix-style TTY drivers)
@@ -43,9 +43,9 @@ start: rbo &seen_map
 
 #############################################################################
 
-# there are up to 10000 distinct cases, 0-9999
-rbo visited_array_size:10000
-add &seen_map visited_array_size heap_end
+# 10000 * STRUCT_SIZE
+rbo visited_array_size:60000
+add &seen_map visited_array_size buttons_ptr
 
 #############################################################################
 #
@@ -54,165 +54,246 @@ add &seen_map visited_array_size heap_end
 
 read_next_button:
 @call &read_button_spec
-read_next_line:
-
-# read:
-#   - an integer terminated by '-', or
-#   - a blank line/immediate EOF
-@cpy '-' ~1
-@cpy 0 ~2
-@cpy 1 ~3
-@cpy -1 ~4
-@call &read_nonnegative_integer_checked
-@jlt ~1 1 &input_complete
-@call &ensure_node_exists
-
-@cpy ~1 current_node_id
-
-read_next_link:
-
-# read an integer terminated by ',' or a newline
-@cpy ',' ~1
-@cpy 0 ~2
-@cpy -1 ~3
-@cpy -1 ~4
-@call &read_nonnegative_integer_checked
-@cpy ~2 link_read_status
-@call &ensure_node_exists
-
-@cpy current_node_id ~2
-@call &add_links
-
-@jeq link_read_status  1 &read_next_link
-@jeq link_read_status -1 &read_next_line
-# must be EOF
+jf ~4 &input_complete
+add input_button_count 1 input_button_count
+add button_count 1 button_count
+rbo BUTTON_STRUCT_SIZE
+@jmp &read_next_button
 
 input_complete:
 
-@cpy 0 ~0
+jt test_parser &report_parse_status
 
-rbo NODE_STRIDE
-add heap_size 8 heap_size
-add heap_size_inv -8 heap_size_inv
+@reference visit_head_ptr SEEN_STRUCT_SIZE
+hlt
 
-@call &init_grid
-
-@callt debug_print_links &print_links
-
-@call &build_grid
-
-@callt debug_print_nodes_after &print_links
-
-@callt debug_print_grid &print_grid
-
-#############################################################################
-#
-#     Compute part 1
-
-@call &compute_part1
 @cpy &str_part1_answer_fmt ~1
 @cpy part1_answer ~2
 @call &printf
 
-#############################################################################
-#
-
-@call &compute_part2
-
-#############################################################################
-#
-# Print answers and halt
-#
-
 @cpy &str_part2_answer_fmt ~1
-@cpy part2_answer_x ~2
-@cpy part2_answer_y ~3
+@cpy part2_answer ~2
 @call &printf
 
 hlt
 
-##############################################################################
-#
-# compute_part1()
-#
 
-@fn 0 compute_part1() global(read_grid_id, grid_center, part1_answer)
+#############################################################################
+#
+# read_button_spec()
+#
+#   unused
+#
+# returns: ~1 - button function address
+#          ~2 - function argument 1
+#          ~3 - function argument 2
+#          ~4 - 1 if button was read, 0 if EOF/newline
 
-@cpy grid_center ~1
-@cpy grid_center ~2
-@call &read_grid_id
-@cpy ~1 part1_answer
+@fn 4 read_button_spec() local(unused1, unused2, unused3, unused4, digit1, digit2) global(report_unexpected_character_in_1, input_line, input_column, input_button_count, read_button_char, microwave_explodes, btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp, have_oct, have_bksp)
+@reference unused1 unused2 unused3 unused4
+
+look_for_button:
+@cpy 1 ~2
+@call &read_button_char
+jf ~1 &got_eoi
+@jeq ~1 32 &look_for_button
+@jne ~1 '[' &report_unexpected_character_in_1
+# at this point, no newlines/EOF permitted
+@cpy 0 ~2
+@cpy 0 digit1
+@cpy 0 digit2
+
+#read_label:
+@call &read_button_char
+@jeq ~1 'o' &oct_s2
+@jeq ~1 'b' &bksp_s2
+@jeq ~1 '/' &div_s2
+@jeq ~1 '*' &mul_s2
+@jlt ~1 '0' &report_unexpected_character_in_1
+@jgt ~1 '9' &report_unexpected_character_in_1
+
+add ~1 -'0' digit1
+
+# append_or_replace:
+@call &read_button_char
+@jeq ~1 ']' &make_append_button
+@jeq ~1 '-' &replace_s2
+@jmp &report_unexpected_character_in_1
+
+replace_s2:
+@call &read_button_char
+@jne ~1 '>' &report_unexpected_character_in_1
+
+# replace_s3
+@call &read_button_char
+@jlt ~1 '0' &report_unexpected_character_in_1
+@jgt ~1 '9' &report_unexpected_character_in_1
+add ~1 -'0' digit2
+
+# make_replace_button:
+@call &read_button_char
+@jne ~1 ']' &report_unexpected_character_in_1
+
+@jeq digit1 digit2 &useless_button
+@cpy &btn_replace return0
+@jmp &build_button
+
+oct_s2:
+@call &read_button_char
+@jne ~1 'c' &report_unexpected_character_in_1
+# oct_s3:
+@call &read_button_char
+@jne ~1 't' &report_unexpected_character_in_1
+# oct_s4:
+@call &read_button_char
+@jne ~1 ']' &report_unexpected_character_in_1
+
+jt have_oct &useless_button
+@cpy 1 have_oct
+
+@cpy &btn_oct return0
+@jmp &build_button
+
+# -----------------------------
+
+bksp_s2:
+@call &read_button_char
+@jne ~1 'k' &report_unexpected_character_in_1
+# bksp_s3:
+@call &read_button_char
+@jne ~1 's' &report_unexpected_character_in_1
+# bksp_s4:
+@call &read_button_char
+@jne ~1 'p' &report_unexpected_character_in_1
+# bksp_s5:
+@call &read_button_char
+@jne ~1 ']' &report_unexpected_character_in_1
+
+jt have_bksp &useless_button
+@cpy 1 have_bksp
+@cpy &btn_bksp return0
+@jmp &build_button
+
+# -----------------------------
+
+div_s2:
+@call &read_button_char
+@jlt ~1 '0' &report_unexpected_character_in_1
+@jgt ~1 '9' &report_unexpected_character_in_1
+add ~1 -'0' digit1
+# div_s3:
+@call &read_button_char
+@jne ~1 ']' &report_unexpected_character_in_1
+
+jf digit1 &microwave_explodes
+@jeq digit1 1 &useless_button
+@cpy &btn_div return0
+@jmp &build_button
+
+
+mul_s2:
+@call &read_button_char
+@jlt ~1 '0' &report_unexpected_character_in_1
+@jgt ~1 '9' &report_unexpected_character_in_1
+add ~1 -'0' digit1
+# mul_s3:
+@call &read_button_char
+@jne ~1 ']' &report_unexpected_character_in_1
+
+@jlt digit1 2 &useless_button
+@cpy &btn_mul return0
+@jmp &build_button
+
+
+make_append_button:
+@cpy &btn_append return0
+
+build_button:
+@cpy digit1 return1
+@cpy digit2 return2
+@cpy 1 return3
+@return
+
+useless_button:
+add input_button_count 1 input_button_count
+@jmp &look_for_button
+
+got_eoi:
+@cpy 0 return3
 @endfn
 
-button_spec_dfa:
-# [9] [*9] [/2] [1->9] [oct] [bksp]
-# [dig] [*dig] [/dig2] [dig->dig] ['oct'] ['bksp']
-@raw button_spec_dfa
+#############################################################################
+#
+# read_button_char(unused, allow_eof)
+#
+#     unused: reserved space
+#  allow_eof: if 0, newlines and EOF report invalid character
+#
+# returns:
+#       ~0 - the character read, or 0 if EOF or a newline character
 
-@fn 0 read_button_spec() local(in_ch, state1, state2, dig1, dig2) global(input_line, input_column, report_unexpected_character)
-@cpy 0 state
-
-read_loop:
-in in_ch
+@fn 1 read_button_char(unused1, allow_eof) global(input_line, input_column, prev_column, input_button_count, report_unexpected_character_in_3)
+@reference return2 unused1
+read_char:
+in return0
 add input_column 1 input_column
-@jlt in_ch 32 &got_nonprint
-# echo it
-out in_ch
-@jeq in_ch 'r' &got_r
-@jeq in_ch 'o' &got_o
-@jeq in_ch 'y' &got_y
-@jeq in_ch 'g' &got_g
-@jeq in_ch 'b' &got_b
-@jeq in_ch 'v' &got_v
-@jmp &invalid_input
+@jge return0 32 &auto__return
+@jle return0 0 &got_eof
+@jeq return0 26 &got_eof
+@jeq return0 4 &got_eof
+@jeq return0 '\n' &got_newline
+@jne return0 '\r' &got_invalid_character
+# rewind the CR we just read
+add input_column -1 input_column
+@jmp &read_char
 
-got_nonprint:
-@jeq in_ch '\r' &got_cr
-@jeq in_ch '\n' &got_nl
-@jeq in_ch 0 &got_eof
-@jeq in_ch -1 &got_eof
-@jeq in_ch 4 &got_eof
-@jeq in_ch 27 &got_eof
-
-invalid_input:
-
-@cpy in_ch ~3
-@jmp &report_unexpected_character
-[9] [*9] [/2] [1->9] [oct] [bksp]
-
-@localraw DFA:
-@localraw STATE_SEEK_SPACE
-
-
-###############################################################################
-#
-# find_corner()
-#
-# return the ID of a corner node.
-
-@fn 1 find_corner() local(dummy, link_count) global(node_table, NODE_STRIDE, report_invalid_grid_structure_1)
-
-# first local aliases return0, causing the function to break
-@reference dummy
-
-@cpy 1 return0
-add &node_table NODE_STRIDE read_ptr
-
-loop:
-@cpy read_ptr:*0 link_count
-@jlt link_count 3 &found_it
-add read_ptr NODE_STRIDE read_ptr
-add return0 1 return0
-@jmp &loop
-
-found_it:
-@jeq link_count 2 &auto__return
-# code 1: No node has exactly 2 edges
-# code 2: A node exists with exactly 1 link
-add link_count 1 ~2
+got_invalid_character:
 @cpy return0 ~3
-@jmp &report_invalid_grid_structure_1
+@jmp &report_unexpected_character_in_3
 
+got_eof:
+add input_column -1 input_column
+@cpy 0 return0
+jf allow_eof &got_invalid_character
+jf input_button_count &got_invalid_character
+@return
+
+got_newline:
+@cpy input_column prev_column
+@cpy 0 input_column
+add input_line 1 input_line
+jf allow_eof &got_invalid_character
+jf input_button_count &read_char
+# treat the newline as EOF
+@cpy 0 return0
+@endfn
+
+#############################################################################
+#
+# btn_div
+
+@fn 0 btn_append()
+hlt
+@endfn
+
+@fn 0 btn_replace()
+hlt
+@endfn
+
+@fn 0 btn_div()
+hlt
+@endfn
+
+@fn 0 btn_mul()
+hlt
+@endfn
+
+@fn 0 btn_oct()
+hlt
+@endfn
+
+@fn 0 btn_bksp()
+hlt
 @endfn
 
 ############################################################################################
@@ -364,7 +445,7 @@ out '\\'
 @jeq arg0 '\r' &escape_r
 @jeq arg0 0 &escape_0
 @jeq arg0 '\t' &escape_t
-out '\\'
+#out '\\'
 out 'd'
 @jmp &format_integer
 escape_n:
@@ -403,7 +484,7 @@ rbo arg_shift:0
 #
 # Print out "Error: Assertion failed on line <line number>" and halt.
 
-@reference assertion_failed_line
+@reference assertion_failed assertion_failed_line
 assertion_failed:
 @cpy &str_assertion_failed_fmt ~1
 @cpy assertion_failed_line:0 ~2
@@ -431,8 +512,11 @@ rbo -2
 #
 # Outputs the supplied message, then halts.
 
+
 print_and_die:
 @call &print_string
+@reference hlt_instruction
+hlt_instruction:
 hlt
 
 #####################################
@@ -461,164 +545,31 @@ printf_and_die:
 hlt
 
 ############################################################################################
-# input.lib
-# version 20251227-0001
-
-#############################################################################
-#
-# read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode)
-#
-# Read a nonnegative integer from stdin, doing additional validation
-#
-# expected_terminator (~1): the character that is expected to terminate the number
-# empty_mode          (~2): behavior if no characters are read
-#       0 = zero-length input is invalid. even if the expected terminator is read, it counts as unexpected.
-#       1 = zero-length input is valid, the returned value is zero
-# newline_mode        (~2): behavior if terminated by '\n'
-#       set to -1 if expected_terminator is '\n' and eof_mode is -1
-#       0 = newline is invalid and will be treated as any other invalid character
-#       1 = newline is valid if and only if it was the only character read
-#      -1 = newline is a valid alternate to expected_terminator
-# eof_mode            (~3): behavior if terminated by EOF
-#      -1 = treat EOF as newline
-#       0 = EOF is invalid and will generate an "unexpected EOF"
-#       1 = EOF is valid if it was read immediately
-#
-# Return values:
-#       ~1 = the value that was read (or 0 if no digits were read, but the read was still considered successful)
-#       ~2 = 1 if a value was successfully read
-#            0 if a blank input was successfully read (if empty_mode=0, this can only happen if newline_mode=1 or eof_mode=0 and we got newline/EOF)
-#           -1 if a value was successfully read and terminated by a newline instead of expected_terminator
-#           -2 if a value was successfully read and terminated by an EOF instead of expected_terminator
-
-@fn 2 read_nonnegative_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode) local(status) global(read_nonnegative_integer, report_unexpected_character, report_unexpected_eof)
-
-@call &read_nonnegative_integer
-# set status to 1 if we read a value, else 0
-lt 0 ~2 status
-@jeq ~3 expected_terminator &got_expected_terminator
-@jeq ~3 '\n' &got_newline
-jf ~3 &got_eof
-# we didn't get the expected terminator, a newline, *or* EOF. bail.
-@jmp &report_unexpected_character
-
-got_expected_terminator:
-# if empty_mode is 1, we always accept the expected terminator
-jt empty_mode &exit_fn
-# if empty_mode is 0, we accept only if we read a value
-jt status &exit_fn
-@jmp &report_unexpected_character
-
-got_eof:
-# if eof_mode is 0, eof is unexpected
-jf eof_mode &report_unexpected_eof
-# if eof_mode is -1, eof is treated like a newline
-@jlt eof_mode 0 &got_newline
-# if eof_mode is 1, eof is valid only if we didn't read any digits
-jf status &exit_fn
-@jmp &report_unexpected_eof
-
-got_newline:
-# if newline_mode is 0, treat it as an invalid character
-jf newline_mode &report_unexpected_character
-jf status &no_adjust_status
-eq ~3 0 actually_eof
-add status actually_eof:0 status
-mul status -1 status
-no_adjust_status:
-# if newline_mode is -1, it acts like expected_terminator
-@jlt newline_mode 0 &got_expected_terminator
-# otherwise, newline_mode is 1, and it's only valid when we didn't read any digits
-jf status &exit_fn
-@jmp &report_unexpected_character
-
-exit_fn:
-@cpy ~1 return0
-@cpy status return1
-
-@endfn
-
-############################################################################################
-# input.lib
-# version 20251227-0001
-
 # 0-based line and column number for stdin
 # pending_newline is 1 if a previous input operation saw a newline
-@raw pending_newline: 0 input_line: 0 input_column: 0
+@raw input_line: 0 input_column: 0 prev_column: 0
 
-#############################################################################
-#
-# Read a nonnegative integer from input.
-#
-# Return values:
-#    ~1 - the value that was read, -or- 0 if no digits were read
-#    ~2 - the number of digits that were read
-#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
-#
-# Revision history:
-# - Version 20251227-0001:
-#   Most inputs are digits, so check for >= '0' FIRST.
-#   This increases the size of the program slightly, but it reduces the number of instructions that
-#   must be executed for each digit by 6.  That adds up a *lot*
-# - Initial version: 
-#    I didn't think to keep track of it
+# report_unexpected_character_in_1:
+# ~1=character read (use 0 if EOF)
+# ~2=1 if it's a newline
+report_unexpected_character_in_1:
+@cpy ~1 ~3
+# fall through
 
-@fn 3 read_nonnegative_integer() local(acc, digit_count, ch) global(pending_newline, input_line, input_column)
+# report_unexpected_character_in_3:
+# ~3=character read (use 0 if EOF)
 
-@cpy 0 acc
-@cpy 0 digit_count
-
-# if the last read terminated in '\n', increment the line number and reset the column
-jf pending_newline &read_loop
-@cpy 0 pending_newline
-add input_line 1 input_line
-@cpy 0 input_column
-
-read_loop:
-in ch
-@jge ch '0' &probably_digit
-@jeq ch '\r' &read_loop
-@jle ch 4 &handle_eof
-@jeq ch 26 &handle_eof
-add input_column 1 input_column
-@jmp &terminate
-probably_digit:
-add input_column 1 input_column
-@jgt ch '9' &terminate
-add digit_count 1 digit_count
-add ch -'0' ch
-mul acc 10 acc
-add acc ch acc
-@jmp &read_loop
-
-handle_eof:
-@cpy 0 ch
-
-terminate:
-# if we stopped because of a newline, set things up so we'll increment the line number and reset the column number on the next read
-# not only is doing it that way slightly easier, it means that error messages caused by an unexpected newline won't be reported
-# against the wrong line
-eq ch '\n' pending_newline
-
-# with no parameters:
-# 	acc and return0 are aliased
-#   digit_count and return1 are aliased
-#   ch and return2 are aliased
-#
-# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
-# in the code.
-
-@reference return0 return1 return2
-
-@endfn
-
-report_unexpected_character:
-# having this jump makes eof_mode easier to implement
+report_unexpected_character_in_3:
 jf ~3 &report_unexpected_eof
+@jne ~3 '\n' &report_unexpected_nonnewline
+# rewind 
+add input_line -1 input_line
+@cpy prev_column input_column
+report_unexpected_nonnewline:
 @cpy &str_unexpected_character_in_input_fmt ~1
 @cpy ~3 ~2
 add input_line 1 ~3
-add input_column 1 ~4
+add input_column 0 ~4
 @jmp &printf_error_and_die
 
 report_unexpected_eof:
@@ -626,6 +577,93 @@ report_unexpected_eof:
 add input_line 1 ~2
 add input_column 1 ~3
 @jmp &printf_error_and_die
+
+@fn naked microwave_explodes() global(print_and_die)
+@localstr msg: "As soon as you press the button labeled [/0] on the microwave, it explodes!\nAs you stand there, looking like Yosemite Sam after smoking a cigar supplied by Bugs Bunny,\nyou idly wonder how this particular configuration got past quality control.\n"
+@cpy &msg ~1
+@jmp &print_and_die
+@endfn
+
+#####################################
+#
+# report_parse_status()
+#
+
+@fn naked report_parse_status() global(printf, print_string, buttons_ptr, input_button_count, button_count, btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp, BUTTON_STRUCT_SIZE)
+@localstr header_fmt: "Successfully parsed %d buttons (%d useful).\n"
+@cpy &header_fmt ~1
+@cpy input_button_count ~2
+@cpy button_count ~3
+@call &printf
+
+@cpy buttons_ptr button_address
+@cpy button_count buttons_left
+jt buttons_left &loop
+hlt
+
+loop:
+add button_address:0 1 read_fn_ptr
+add button_address   2 read_arg1_ptr
+add button_address   3 read_arg2_ptr
+
+@cpy read_fn_ptr:*0   fn_ptr
+
+@localstr button_id_fmt: "Button ID %d: (%d) "
+@cpy &button_id_fmt ~1
+@cpy button_address ~2
+@cpy fn_ptr:0 ~3
+@call &printf
+
+@cpy read_arg1_ptr:*0 fn_arg1
+@cpy read_arg2_ptr:*0 fn_arg2
+
+@localstr name_append:"append"
+@localstr name_replace:"replace"
+@localstr name_div:"div"
+@localstr name_mul:"mul"
+@localstr name_oct:"oct"
+@localstr name_bksp:"bksp"
+@localstr name_error:"MISSINGNO"
+
+eq fn_ptr &btn_append ~1
+mul ~1 &name_append ~1
+
+eq fn_ptr &btn_replace ~2
+mul ~2 &name_replace ~2
+add ~1 ~2 ~1
+
+eq fn_ptr &btn_div ~2
+mul ~2 &name_div ~2
+add ~1 ~2 ~1
+
+eq fn_ptr &btn_mul ~2
+mul ~2 &name_mul ~2
+add ~1 ~2 ~1
+
+eq fn_ptr &btn_oct ~2
+mul ~2 &name_oct ~2
+add ~1 ~2 ~1
+
+eq fn_ptr &btn_bksp ~2
+mul ~2 &name_bksp ~2
+add ~1 ~2 ~1
+
+eq ~1 0 ~2
+mul ~2 &name_error ~2
+add ~1 ~2 ~1
+@call &print_string
+
+@localstr arg_fmt: "(%d, %d)\n"
+@cpy &arg_fmt ~1
+@cpy fn_arg1:0 ~2
+@cpy fn_arg2:0 ~3
+@call &printf
+
+add button_address BUTTON_STRUCT_SIZE button_address
+add buttons_left:0 -1 buttons_left
+jt buttons_left &loop
+hlt
+@endfn
 
 ###################################################################################
 # Strings
@@ -643,18 +681,23 @@ add input_column 1 ~3
 #@raw input_column:0 input_line:0
 #@raw in_ch:0 saw_eof:0
 
-@raw scratch:0
+#@raw scratch:0
 
-@raw disp_int: 0
-@raw disp_str_d1: 0 disp_str_d2: 0 disp_str_d3 :0 disp_str_d4:'0'  disp_str_len: 1
 
-@raw num_buttons:0 BUTTON_STRIDE:4
+#@raw disp_int: 0
+#@raw disp_str_d1: 0 disp_str_d2: 0 disp_str_d3: 0 disp_str_d4:'0'  disp_str_len: 1
+
 # button struct:
-# [0] &function
-# [1] arg1
-# [2] arg2
-# [3] arg4
+# [0] unused
+# [1] &function
+# [2] arg1
+# [3] arg2
 
-@raw heap_end: 0
-
-seen_map:
+@raw have_oct: 0
+@raw have_bksp: 0
+@raw BUTTON_STRUCT_SIZE: 4
+@raw buttons_ptr:  0
+@raw button_count: 0   input_button_count: 0
+@raw visit_head_ptr: &seen_map
+@raw SEEN_STRUCT_SIZE: 6
+@raw seen_map: -1 1 0 0 0 0 
