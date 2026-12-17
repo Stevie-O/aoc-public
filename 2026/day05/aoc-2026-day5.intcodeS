@@ -20,7 +20,7 @@ start: rbo &seen_map
 #
 # Limitations:
 # - Only supports buttons that do single-digit operations.
-# - The input must contain at least one button that is NOT any of the following: [*1] [*0] [/1]
+# - The input must contain at least one button
 # 
 # CRs ('\r' aka 13 or 0x0D) in input are completely ignored.
 #
@@ -40,6 +40,7 @@ start: rbo &seen_map
 # [3]: raw_output: Default 0. 0 = ASCII output for integers. 1 = Output all integers as raw integer values.
 # [4]: use_dle:    Default 1. 1 = Prefix all raw integer outputs with a a DLE (0x10) character.
 #                             This flag will normally have no effect unless RawOutput is enabled.
+# [5]: test_parser: Default 0. 1 = Instead of running, print information about the parsed input.
 
 #############################################################################
 
@@ -63,9 +64,22 @@ rbo BUTTON_STRUCT_SIZE
 input_complete:
 
 jt test_parser &report_parse_status
+jt will_explode &microwave_explodes
+jf button_count &boring_microwave
 
-@reference visit_head_ptr SEEN_STRUCT_SIZE
-hlt
+press_more_buttons:
+@call &kid_in_elevator
+add iter_count 1 iter_count
+@jne iter_count 3 not_part1
+@cpy part2_answer part1_answer
+not_part1:
+@jgt 0 visit_head_ptr &press_more_buttons
+jt part1_answer &print_answers
+
+boring_microwave:
+@cpy part2_answer part1_answer
+
+print_answers:
 
 @cpy &str_part1_answer_fmt ~1
 @cpy part1_answer ~2
@@ -77,6 +91,92 @@ hlt
 
 hlt
 
+#############################################################################
+#
+# kid_in_elevator()
+#
+
+@fn 0 kid_in_elevator() local(tmp, nextptr, btnfunc, btnarg1, btnarg2, b_cx, cur_val, cur_len, cur_d1, cur_d2, cur_d3, cur_d4) global(buttons_ptr, button_count, seen_map, visit_head_ptr, next_head_ptr, SEEN_STRUCT_SIZE, BUTTON_STRUCT_SIZE, assertion_failed, assertion_failed_line, val, len, d1, d2, d3, d4)
+
+@cpy -1 next_head_ptr 
+@cpy visit_head_ptr cur_val
+next_dispval:
+mul cur_val SEEN_STRUCT_SIZE tmp
+add &seen_map tmp sm_read_ptr_0
+add sm_read_ptr_0 1 sm_read_ptr_1
+add sm_read_ptr_0 2 sm_read_ptr_2
+add sm_read_ptr_0 3 sm_read_ptr_3
+add sm_read_ptr_0 4 sm_read_ptr_4
+add sm_read_ptr_0 5 sm_read_ptr_5
+@cpy sm_read_ptr_0:*0 nextptr
+@cpy sm_read_ptr_1:*0 cur_len
+@cpy sm_read_ptr_2:*0 cur_d1
+@cpy sm_read_ptr_3:*0 cur_d2
+@cpy sm_read_ptr_4:*0 cur_d3
+@cpy sm_read_ptr_5:*0 cur_d4
+
+add buttons_ptr 1 b_read_ptr_1
+@cpy button_count b_cx
+next_button:
+add b_read_ptr_1 1 b_read_ptr_2
+add b_read_ptr_1 2 b_raed_ptr_3
+@cpy b_read_ptr_1:*0 btnfunc
+@cpy b_read_ptr_2:*0 btnarg1
+@cpy b_read_ptr_3:*0 btnarg2
+
+@cpy cur_val val
+@cpy cur_len len
+@cpy cur_d1  d1
+@cpy cur_d2  d2
+@cpy cur_d3  d3
+@cpy cur_d4  d4
+
+@cpy btnarg1 ~1
+@cpy btnarg2 ~2
+@call btnfunc
+# make extra sure
+mul ~1 val ~1
+@callt ~1 &record_display_value
+add b_read_ptr_1 BUTTON_STRUCT_SIZE b_read_ptr_1
+add b_cx -1 b_cx
+jt b_cx &next_button
+
+@cpy __LINE__ assertion_failed_line
+jf nextptr &assertion_failed
+@cpy nextptr val
+@jgt val 0 &next_dispval
+
+@cpy next_head_ptr visit_head_ptr
+
+@endfn
+
+#############################################################################
+#
+# record_display_value()
+#
+
+@fn 0 record_display_value() local(tmp) global(next_head_ptr, seen_map, SEEN_STRUCT_SIZE, part2_answer, val, len, d1, d2, d3, d4)
+mul val SEEN_STRUCT_SIZE tmp
+add &seen_map tmp sm_read_ptr_0
+jt sm_read_ptr_0:*0 &auto__return
+
+@cpy sm_read_ptr_0 sm_write_ptr_0
+add sm_write_ptr_0 1 sm_write_ptr_1
+add sm_write_ptr_0 2 sm_write_ptr_2
+add sm_write_ptr_0 3 sm_write_ptr_3
+add sm_write_ptr_0 4 sm_write_ptr_4
+add sm_write_ptr_0 5 sm_write_ptr_5
+@cpy next_head_ptr sm_write_ptr_0:*0 nextptr
+@cpy len sm_write_ptr_1:*0
+@cpy d1 sm_write_ptr_2:*0
+@cpy d2 sm_write_ptr_3:*0
+@cpy d3 sm_write_ptr_4:*0
+@cpy d4 sm_write_ptr_5:*0
+@cpy val next_head_ptr
+
+add part2_answer 1 part2_answer
+
+@endfn
 
 #############################################################################
 #
@@ -89,7 +189,7 @@ hlt
 #          ~3 - function argument 2
 #          ~4 - 1 if button was read, 0 if EOF/newline
 
-@fn 4 read_button_spec() local(unused1, unused2, unused3, unused4, digit1, digit2) global(report_unexpected_character_in_1, input_line, input_column, input_button_count, read_button_char, microwave_explodes, btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp, have_oct, have_bksp)
+@fn 4 read_button_spec() local(unused1, unused2, unused3, unused4, digit1, digit2) global(report_unexpected_character_in_1, input_line, input_column, input_button_count, read_button_char, will_explode, btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp, have_oct, have_bksp)
 @reference unused1 unused2 unused3 unused4
 
 look_for_button:
@@ -185,7 +285,8 @@ add ~1 -'0' digit1
 @call &read_button_char
 @jne ~1 ']' &report_unexpected_character_in_1
 
-jf digit1 &microwave_explodes
+eq digit1 0 ~0
+add will_explode ~0 will_explode
 @jeq digit1 1 &useless_button
 @cpy &btn_div return0
 @jmp &build_button
@@ -203,7 +304,6 @@ add ~1 -'0' digit1
 @jlt digit1 2 &useless_button
 @cpy &btn_mul return0
 @jmp &build_button
-
 
 make_append_button:
 @cpy &btn_append return0
@@ -270,31 +370,341 @@ jf input_button_count &read_char
 
 #############################################################################
 #
-# btn_div
+# btn_append(digit)
+#	returns 0 if failed
+#	returns 1 if success
 
-@fn 0 btn_append()
-hlt
+@fn 1 btn_append(digit) global(val, len, d1, d2, d3, d4)
+@jlt len 4 ok
+@cpy 0 return0
+@jmp &auto__return
+ok:
+lt len 4 return0
+jf return0 &auto__return
+@cpy d2 d1
+@cpy d3 d2
+@cpy d4 d3
+@cpy digit d4
+mul val 10 val
+add val digit val
+add len 1 len
+@cpy 1 return0
 @endfn
 
-@fn 0 btn_replace()
-hlt
+#############################################################################
+#
+# btn_replace(old, new)
+#	returns 0 if the answer was 0
+#	returns nonzero if the answer was not 0
+#
+# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did nothing".
+# however, if the button changes the display to 0, there's two problems:
+#	first, one of the invariants (1 <= len <= 4) is now violated
+#	second, the machine displays '0' which it already displayed at the start.
+#		since this program is searching for distinct values that can be produced,
+#		any button press that produces 0 has no effect on the answer.
+
+@fn 1 btn_replace(old, new) local(match, zf) global(val, len, d1, d2, d3, d4)
+
+@cpy 0 val
+mul len -45 tmp
+# yet another thing that could be a single instruction if I get basic expression evaluator support added
+add tmp 180 tmp
+add tmp &d1_replace tmp
+@jmp tmp
+
+# let's sketch these out:
+
+# EQ D OLD MATCH     -> 4 words
+# EQ MATCH 0 NMATCH  -> 4 words
+# MUL MATCH OLD TMP1 -> 4 words
+# MUL NMATCH D TMP2  -> 4 words
+# ADD TMP1 TMP2 D    -> 4 words
+
+# -vs-
+
+# EQ D OLD MATCH     -> 4 words
+# JF MATCH NO_UPDATE -> 3 words
+# ADD NEW 0 D        -> 4 words
+# NO_UPDATE:
+
+# A clear winner: 3 instructions and 11 words for the conditional replacement, versus 5 instructions and 20 words
+
+# MUL VAL 10 VAL  -> 4 words
+# ADD VAL D VAL   -> 4 words
+# JT VAL &NONZERO -> 3 words
+# ADD LEN -1 LEN  -> 4 words
+# NONZERO:
+
+# updating from there: 4 instructions and 15 words for postprocessing.
+
+# total: 9 instructions, 45 words
+
+# i'd forgotten about @setpattern until I was looking over compile.pl again. i can definitely leverage it here.
+
+@setpattern d1
+
+# d1
+PATTERN___replace:
+eq PATTERN__ old match
+jf match &PATTERN___no_update
+add new 0 PATTERN__
+PATTERN___no_update:
+mul val 10 val
+add val PATTERN_ val
+jt val &PATTERN___val_nonzero
+add len -1 len
+PATTERN___val_nonzero:
+
+@setpattern d2
+eq PATTERN__ old match
+jf match &PATTERN___no_update
+add new 0 PATTERN__
+PATTERN___no_update:
+mul val 10 val
+add val PATTERN_ val
+jt val &PATTERN___val_nonzero
+add len -1 len
+PATTERN___val_nonzero:
+
+@setpattern d3
+eq PATTERN__ old match
+jf match &PATTERN___no_update
+add new 0 PATTERN__
+PATTERN___no_update:
+mul val 10 val
+add val PATTERN_ val
+jt val &PATTERN___val_nonzero
+add len -1 len
+PATTERN___val_nonzero:
+
+@setpattern d4
+eq PATTERN__ old match
+jf match &PATTERN___no_update
+add new 0 PATTERN__
+PATTERN___no_update:
+mul val 10 val
+add val PATTERN_ val
+jt val &PATTERN___val_nonzero
+add len -1 len
+PATTERN___val_nonzero:
+
+@cpy val return0 
+
 @endfn
 
-@fn 0 btn_div()
-hlt
+#############################################################################
+#
+# btn_div(divisor)
+#   2 <= divisor < 10
+#	returns 0 if the answer was 0
+#	returns nonzero if the answer was not 0
+#
+# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
+# however:
+#		since this program is searching for distinct values that can be produced,
+#		any button press that produces 0 has no effect on the answer.
+#
+# this might be the most sophisticated one yet. 
+#
+# I tried a different tack here than I did with btn_replace.
+
+@fn 1 btn_div(arg_divisor) local(divisor, digit, acc, cx, pq, keep_digit, tmp1, tmp2, negadivisor, dm1, bcbase) global(val, len, d1, d2, d3, d4, d4_end, baseconv)
+
+@cpy arg_divisor divisor
+# val < divisor: the value rounds down to zero.
+lt val divisor return0
+eq return0 0 return0
+jf return0 &auto__return
+
+mul divisor -1 negadivisor
+add divisor -1 dm1
+add divisor 1 tmp1
+add divisor -2 tmp2
+mul tmp1 tmp2 tmp1
+add tmp1 &baseconv bcbase
+
+@cpy 0 val
+mul len -1 tmp
+add tmp &d4_end read_ptr
+
+@cpy len cx
+@cpy 0 acc
+
+read_next_digit:
+mul val 10 val
+mul acc 10 acc
+add acc read_ptr:*0 acc
+lt dm1 acc pq
+jf pq &pq0
+add acc negadivisor acc
+add bcbase acc bctbl_read_ptr_q
+add bctbl_read_ptr_q 1 bctbl_read_ptr_r
+@cpy bctbl_read_ptr_q:*0 pq
+@cpy bctbl_read_ptr_r:*0 acc
+pq0:
+@cpy read_ptr write_ptr
+@cpy pq write_ptr:*0
+add val pq val
+jt val no_drop_digit
+add len -1 len
+
+add read_ptr 1 read_ptr
+add cx -1 cx
+jt cx &read_next_digit
+
+@cpy val return0
+
 @endfn
 
-@fn 0 btn_mul()
-hlt
+
+#############################################################################
+#
+# btn_mul(scalar)
+#   2 <= scalar < 10
+#	returns 0 if the answer was 0
+#	returns nonzero if the answer was not 0
+#
+# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
+# however:
+#		since this program is searching for distinct values that can be produced,
+#		any button press that produces 0 has no effect on the answer.
+#
+# this might be the most sophisticated one yet. 
+#
+# I tried a different tack here than I did with btn_replace.
+
+@fn 1 btn_mul(arg_scalar) local(scalar, digit, cx, pq, tmp1, tmp2) global(val, len, d1, d2, d3, d4, d4_end, baseconv_10)
+
+@cpy arg_scalar scalar
+# multiplying zero by anything is a waste of time
+@cpy val return0
+jf return0 &auto__return
+
+# multiplying a value >= mul_limits[scalar] by scalar will exceed (10^4-1)
+mul val scalar val
+lt 9999 val return0
+jf return0 &auto__return
+
+@cpy len cx
+@cpy 0 pq
+@cpy &d4 read_ptr
+
+process_next_digit:
+add pq read_ptr:*0 digit
+lt 9 digit pq
+jf pq &pq0
+mul digit 2 tmp1 
+add &baseconv_10 tmp1 bc10_read_ptr_q
+add bc10_read_ptr_q 1 bc10_read_ptr_r
+@cpy bc10_read_ptr_q:*0 pq
+@cpy bc10_read_ptr_r:*0 digit
+pq0:
+@cpy read_ptr write_ptr
+@cpy digit write_ptr:*0
+
+add read_ptr -1 read_ptr
+add cx -1 cx
+jt cx &process_next_digit
+
+jf pq &done
+add write_ptr -1 carryout_write_ptr
+@cpy pq carryout_write_ptr:*0
+add len 1 len
+
+@cpy val return0
+
 @endfn
 
-@fn 0 btn_oct()
-hlt
+
+#############################################################################
+#
+# btn_oct()
+#	returns 0 if the input value outside the range [1, 4095] / (0, 4096)
+#	returns nonzero if the answer lies inside that range
+#
+# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
+# however:
+#		since this program is searching for distinct values that can be produced,
+#		any button press that produces 0 has no effect on the answer.
+#
+# this might be the most sophisticated one yet. 
+#
+# I tried a different tack here than I did with btn_replace.
+
+@fn 1 btn_oct() local(digit, pq, pq2, tmp, cx, tmpq) global(val, len, d1, d2, d3, d4, d4_end, baseconv_8)
+@jlt val 8 &done
+lt val 4096 return0
+jf return0 &auto__return
+
+@jeq 
+
+# there would be complications if there could be more than 9 digits:
+# (log(10)/log(8))y > y+1  shows that the changeover is between 9 and 10, which means if there's more than 9 decimal digits,
+# that could carry out through 2 places.
+
+@cpy 0 pq
+@cpy 0 pq2
+mul len -1 tmp
+add tmp &d4_end read_ptr
+@cpy len cx
+
+# d1w^3 + d2w^2 + d3w + d4
+# hrm.
+# w^3 = 1000 = 1750 octal
+# w^2 =  100 =  144 octal
+# w   =   10 =   12 octal
+
+@jeq len 3 &len_is_3
+@jeq len 2 &len_is_2
+
+
+# dividing d4 by 8 can produce q4 in {0,1} and r4 in 0-7
+# d3w + q4 is in the range 0-91
+# d2w^2 + q
+# if I subtract 80 first, though, 
+#		d3+q4 is in the range 0-10, producing q3 in the range {0,1} and r3 in ther range 0-7
+# d2+q3 is in the range 0-10
+# dividing (d3+q4) by 8 can p
+
+read_next_digit:
+add pq read_ptr:*0 digit
+# NOTE: value at read_ptr < 10
+# pq < 8
+# therefore, 
+lt 7 digit pq
+add &baseconv_8 tmp1 bc8_read_ptr_q
+add bc8_read_ptr_q 1 bc8_read_ptr_r
+@cpy bc8_read_ptr_q:*0 pq
+@cpy bc8_read_ptr_r:*0 digit
+
+
+
+
+done:
+@cpy val return0 
 @endfn
 
 @fn 0 btn_bksp()
 hlt
 @endfn
+
+baseconv:
+@raw 1 0 1 1 2 0 2 1 3 0 3 1 4 0 4 1 5 0 5 1 6 0 6 1 7 0 7 1 8 0 8 1 9 0 9 1
+@raw 1 0 1 1 1 2 2 0 2 1 2 2 3 0 3 1 3 2 4 0 4 1 4 2 5 0 5 1 5 2 6 0 6 1 6 2 7 0 7 1 7 2 8 0 8 1 8 2 9 0 9 1 9 2
+@raw 1 0 1 1 1 2 1 3 2 0 2 1 2 2 2 3 3 0 3 1 3 2 3 3 4 0 4 1 4 2 4 3 5 0 5 1 5 2 5 3 6 0 6 1 6 2 6 3 7 0 7 1 7 2 7 3 8 0 8 1 8 2 8 3 9 0 9 1 9 2 9 3
+@raw 1 0 1 1 1 2 1 3 1 4 2 0 2 1 2 2 2 3 2 4 3 0 3 1 3 2 3 3 3 4 4 0 4 1 4 2 4 3 4 4 5 0 5 1 5 2 5 3 5 4 6 0 6 1 6 2 6 3 6 4 7 0 7 1 7 2 7 3 7 4 8 0 8 1 8 2 8 3 8 4 9 0 9 1 9 2 9 3 9 4
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 2 0 2 1 2 2 2 3 2 4 2 5 3 0 3 1 3 2 3 3 3 4 3 5 4 0 4 1 4 2 4 3 4 4 4 5 5 0 5 1 5 2 5 3 5 4 5 5 6 0 6 1 6 2 6 3 6 4 6 5 7 0 7 1 7 2 7 3 7 4 7 5 8 0 8 1 8 2 8 3 8 4 8 5 9 0 9 1 9 2 9 3 9 4 9 5
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 2 0 2 1 2 2 2 3 2 4 2 5 2 6 3 0 3 1 3 2 3 3 3 4 3 5 3 6 4 0 4 1 4 2 4 3 4 4 4 5 4 6 5 0 5 1 5 2 5 3 5 4 5 5 5 6 6 0 6 1 6 2 6 3 6 4 6 5 6 6 7 0 7 1 7 2 7 3 7 4 7 5 7 6 8 0 8 1 8 2 8 3 8 4 8 5 8 6 9 0 9 1 9 2 9 3 9 4 9 5 9 6
+baseconv_8:
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 1 8 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 2 8 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 3 8 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 4 8 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 5 8 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 6 8 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 7 8 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 8 8 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7 9 8
+baseconv_10:
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 1 8 1 9 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 2 8 2 9 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 3 8 3 9 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 4 8 4 9 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 5 8 5 9 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 6 8 6 9 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 7 8 7 9 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 8 8 8 9 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7 9 8 9 9
+
+# I didn't need this, lol
+#mul_limits: 10000 10000 5000 3334 2500 2000 1667 1429 1250 1112 1000
+
 
 ############################################################################################
 # output.lib
@@ -445,7 +855,6 @@ out '\\'
 @jeq arg0 '\r' &escape_r
 @jeq arg0 0 &escape_0
 @jeq arg0 '\t' &escape_t
-#out '\\'
 out 'd'
 @jmp &format_integer
 escape_n:
@@ -677,15 +1086,13 @@ hlt
 
 ###################################################################################
 
-@raw part1_answer:0 part2_answer:0
+@raw part1_answer:0 part2_answer:1
 #@raw input_column:0 input_line:0
 #@raw in_ch:0 saw_eof:0
 
 #@raw scratch:0
 
-
-#@raw disp_int: 0
-#@raw disp_str_d1: 0 disp_str_d2: 0 disp_str_d3: 0 disp_str_d4:'0'  disp_str_len: 1
+@raw val:0 d1:0 d2:0 d3:0 d4:0 d4_end: len: 1
 
 # button struct:
 # [0] unused
@@ -696,8 +1103,12 @@ hlt
 @raw have_oct: 0
 @raw have_bksp: 0
 @raw BUTTON_STRUCT_SIZE: 4
+@raw iter_count: 0
+@raw will_explode: 0
 @raw buttons_ptr:  0
-@raw button_count: 0   input_button_count: 0
-@raw visit_head_ptr: &seen_map
+@raw button_count: 0 input_button_count: 0
+@raw visit_head_ptr: 0
+@raw next_head_ptr: 0
+# next len d1 d2 d3 d4 
 @raw SEEN_STRUCT_SIZE: 6
-@raw seen_map: -1 1 0 0 0 0 
+@raw seen_map: -1 1 0 0 0 0
