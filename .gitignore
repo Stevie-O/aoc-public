@@ -7,3 +7,5 @@ output.txt
 *.srcmap
 
 2024/day22/pattern_mem.txt
+__pycache__
+.vscode
