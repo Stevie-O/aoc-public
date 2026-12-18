@@ -157,8 +157,9 @@ no_trace_button:
 @cpy cur_d3  d3
 @cpy cur_d4  d4
 
-@cpy btnarg1 ~1
-@cpy btnarg2 ~2
+# ~1 is reserved so that btnarg1 doesn't collide with the return value location
+@cpy btnarg1 ~2
+@cpy btnarg2 ~3
 @call btnfunc
 @callt trace_eval &print_button_result
 @callt ~1 &record_display_value
@@ -347,6 +348,8 @@ add ~1 -'0' digit1
 eq digit1 0 ~0
 add will_explode ~0 will_explode
 @jeq digit1 1 &useless_button
+# this makes calculations go faster
+add digit1 -1 digit2
 @cpy &btn_div return0
 @jmp &build_button
 
@@ -429,17 +432,14 @@ jf input_button_count &read_char
 
 #############################################################################
 #
-# btn_append(digit)
+# btn_append(_, digit)
 #	returns 0 if failed, nonzero if success
 
-@fn 1 btn_append(digit) local(len_incr) global(val, len, d1, d2, d3, d4)
+@fn 1 btn_append(_, digit) local(len_incr) global(val, len, d1, d2, d3, d4)
+@reference _
 
-@jlt len 4 &ok
-@cpy 0 return0
-@jmp &auto__return
-
-
-ok:
+lt len 4 return0
+jf return0 &auto__return
 lt 0 val len_incr
 
 @cpy d2 d1
@@ -454,14 +454,15 @@ add len len_incr len
 
 #############################################################################
 #
-# btn_replace(old, new)
+# btn_replace(_, old, new)
 #   returns 0 if failed, nonzero if success
 #
 # under the spec, a "replace" button cannot fail.
 # this function can fail if it produces the value 0.  this is okay, because we *already* counted 0 at the start,
 # and we're only counting distinct output states.
 
-@fn 1 btn_replace(old, new) local(match, calcd_jump) global(val, len, d1, d2, d3, d4)
+@fn 1 btn_replace(_, old, new) local(match, calcd_jump) global(val, len, d1, d2, d3, d4)
+@reference _
 
 @cpy 0 val
 mul len -26 calcd_jump
@@ -552,7 +553,7 @@ PATTERN___val_nonzero:
 
 #############################################################################
 #
-# btn_div(divisor)
+# btn_div(_, divisor)
 #   PRECONDITION: 2 <= divisor < 10
 #   returns 0 if failed, nonzero if success
 #
@@ -564,16 +565,13 @@ PATTERN___val_nonzero:
 #
 # I tried a different tack here than I did with btn_replace.
 
-@fn 1 btn_div(arg_divisor) local(divisor, acc, cx, pq, tmp1, tmp2, negadivisor, dm1, bcbase) global(val, len, d1, d2, d3, d4, d4_end, baseconv)
-
-@cpy arg_divisor divisor
+@fn 1 btn_div(_, divisor, dm1) local(acc, cx, pq, tmp1, tmp2, negadivisor, bcbase) global(val, len, d1, d2, d3, d4, d4_end, baseconv)
+@reference _
 # val < divisor: the value rounds down to zero.
-lt val divisor return0
-eq return0 0 return0
+lt dm1 val return0
 jf return0 &auto__return
 
 mul divisor -2 negadivisor
-add divisor -1 dm1
 add divisor 1 tmp1
 add divisor -2 tmp2
 mul tmp1 tmp2 tmp1
@@ -622,13 +620,14 @@ jt cx &read_next_digit
 #
 # like most others, will fail if it produces the value 0.
 
-@fn 1 btn_mul(arg_scalar) local(scalar, digit, cx, pq) global(val, len, d1, d2, d3, d4, d4_end, baseconv_10)
+@fn 1 btn_mul(_, scalar) local(digit, cx, pq) global(val, len, d1, d2, d3, d4, d4_end, baseconv_10)
+@reference _
 
-@cpy arg_scalar scalar
 # multiplying zero by anything is a waste of time
 @cpy val return0
 jf return0 &auto__return
 
+# can't go past 9999
 mul val scalar val
 lt val 10000 return0
 jf return0 &auto__return
