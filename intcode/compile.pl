@@ -187,7 +187,7 @@ sub compile {
       my @args    =                       map { lc } split(/\,\s*/, $arglist   );      die "invalid function $fnname arglist"    if grep {!/^(?!\d)\w+$/} @args;
       my @locals  = defined $locallist  ? map { lc } split(/\,\s*/, $locallist ) : (); die "invalid function $fnname locallist"  if grep {!/^(?!\d)\w+$/} @locals;
       my @globals = defined $globallist ? map { lc } split(/\,\s*/, $globallist) : (); die "invalid function $fnname globallist" if grep {!/^(?!\d)\w+$/} @globals;
-
+      
       die "bare functions may not have parameters or locals" if ($no_stack && (@args + @locals));
 
       my %use_num; $use_num{$_}++ for (@args, @locals, @globals);

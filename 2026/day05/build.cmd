@@ -3,7 +3,7 @@ REM build.cmd
 
 setlocal
 
-set SRC=aoc-2026-day5.intcodeS
+set SRC=aoc-2026-day5-jit.s
 
 if "%1"=="" goto buildit
 

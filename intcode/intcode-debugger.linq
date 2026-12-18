@@ -19,8 +19,8 @@ void Main()
 	Util.NewProcess = true;
 	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day05");
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day05.txt"
-		WorkDir, "example.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day05.txt"
+		//WorkDir, "example.txt"
 		);
 
 
@@ -43,6 +43,7 @@ void Main()
 	{
 		_addr2SourceLine = new string[0];
 	}
+	var _name2Addr = _memoryMap.ToDictionary(e => e.name, e => e.address);
 	_addr2Name = _memoryMap.Where(x => x.address >= 0)
 		.GroupBy(x => x.address)
 		.ToDictionary(x => x.Key, x => x.First().name);
@@ -50,18 +51,26 @@ void Main()
 	var cpu = ParseInput(new StringReader(
 			code_file
 		));
+	
 
 	//	using var stdout_file = new StreamWriter(Path.Combine(dir, "output.txt"), false);
 	//	OutputTextWriter = stdout_file;
 	//	OutputLiterals = true;
-
 	if (false)
 		cpu = cpu.Patch((3, 1), (4, 1)
 			, (7, 1)
 			);
 	var puzzle_input = File.ReadAllText(input_path);
+
+
+	if (false)
+	{
+		// 2026 day 5 tracing/debugging
+		cpu = cpu.Patch((_name2Addr["trace_eval"], 1));
+		puzzle_input = "[5] [0] [7] [6] [/3]";
+	}
 	//puzzle_input = "abcdefgh";
-	
+
 	// printf takes AGES
 	//cpu =cpu.Patch((4, 1));
 
@@ -206,7 +215,7 @@ void PrintOutput(memval_t value)
 		else
 			Console.Write($"<{value}>");
 		if (value == 1587) ExecutionLogFile?.WriteLine("***HEY! LISTEN!***");
-			//value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
+		//value.Dump("Dumped value [" + ExecutionLogFile?.Rdtsc + "]");
 		return;
 	}
 	if (value == '\n')
@@ -538,11 +547,11 @@ class IntcodeCpu
 	{
 		Input = Input.Dequeue(out var value);
 		return WriteMemory(newPc, dest, value, _trace);
-/*&		Memory[dest] = value;
-		Pc = newPc;
-		this._trace = trace;
-		return this;
-		*/
+		/*&		Memory[dest] = value;
+				Pc = newPc;
+				this._trace = trace;
+				return this;
+				*/
 	}
 
 	// instruction arguments are: (&in1|in1), (&in2|in2), &dest
@@ -662,7 +671,7 @@ class IntcodeCpu
 		{
 			sb.Append("(????) ");
 		}
-		
+
 		if (!OpDecodeData.TryGetValue(ins, out var opInfo))
 		{
 			sb.Append("(ERROR: INVALID OPCODE ").Append(ins).Append(")");
