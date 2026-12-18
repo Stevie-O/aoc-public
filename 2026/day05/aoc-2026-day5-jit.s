@@ -100,7 +100,7 @@ hlt
 @str str_boring_microwave: "What a boring, useless microwave.\n"
 
 boring_microwave:
-# the microwave buttons are a subset of the following: [*0] [*1] [/1] [0] [oct] [bksp]
+# the microwave buttons are a subset of the following: [*0] [*1] [/1] [0] [oct] [bksp] [nonzero->any] [0->0]
 @cpy &str_boring_microwave ~1
 @tailcall &print_string &print_answers
 

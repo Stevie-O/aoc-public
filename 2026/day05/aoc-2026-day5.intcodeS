@@ -575,6 +575,7 @@ mul divisor -2 negadivisor
 add divisor 1 tmp1
 add divisor -2 tmp2
 mul tmp1 tmp2 tmp1
+mul tmp1 9 tmp1
 add tmp1 negadivisor tmp1
 add tmp1 &baseconv bcbase
 
