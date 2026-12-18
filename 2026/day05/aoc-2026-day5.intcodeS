@@ -669,7 +669,7 @@ no_final_carryout:
 #	returns 0 if the operation failed, nonzero on success
 #
 
-@fn 1 btn_oct() local(digit, pq, tmp, cx, d1_7, d1_5, d2_4, d3_2) global(val, len, d1, d2, d3, d4, d4_end, baseconv_8)
+@fn 1 btn_oct() local(digit, pq, cx, d1_7, d1_5, d2_4, d3_2) global(val, len, d1, d2, d3, d4, d4_end, baseconv_8)
 # 0-7 are already in octal
 @jlt val 8 &done
 # values that aren't less than 4096 won't fit onto the screen, and fail
@@ -696,31 +696,9 @@ add d3 d1_5 d3
 add d4 d2_4 d4
 add d4 d3_2 d4
 
-# horner's method and direct: same number of instructions. huh.
-mul d1 10 val
-add val d2 val
-mul val 10 val
-add val d3 val
-mul val 10 val
-add val d4 val
-
-# mul d1 1000 val
-# mul d2  100 tmp
-# add val tmp val
-# mul d3   10 tmp
-# add val tmp val
-# add val  d4 val
-
-# this is flawed. it only works correctly if we've already normalized it, which we haven't yet.
-
-lt 999 val len
-lt  99 val tmp
-add len tmp len
-lt   9 val tmp
-add len tmp len
-add len 1 len
-
-@cpy len cx
+@cpy 0 val
+@cpy -4 cx
+@cpy 0 len
 @cpy &d4_end read_ptr
 @cpy 0 pq
 
@@ -737,8 +715,19 @@ add bc_read_ptr_q 1 bc_read_ptr_r
 pq0:
 @cpy read_ptr write_ptr
 @cpy digit write_ptr:*0
-add cx -1 cx
+jf digit &zero_digit
+add 5 cx len
+zero_digit:
+add cx 1 cx
 jt cx &loop
+
+# now we're ready to recalculate val
+mul d1 10 val
+add val d2 val
+mul val 10 val
+add val d3 val
+mul val 10 val
+add val d4 val
 
 done:
 @cpy val return0 
