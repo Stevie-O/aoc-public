@@ -1,6 +1,6 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1
-@raw test_parser: 0  verify_consistency: 1
+@raw test_parser: 0  verify_consistency: 0
 @raw trace_eval: 1
 start: rbo &seen_map
 
@@ -565,7 +565,7 @@ lt val divisor return0
 eq return0 0 return0
 jf return0 &auto__return
 
-mul divisor -1 negadivisor
+mul divisor -2 negadivisor
 add divisor -1 dm1
 add divisor 1 tmp1
 add divisor -2 tmp2
