@@ -1,6 +1,7 @@
 jf 0 &start
 @raw raw_output: 0 use_dle:1
-@raw test_parser: 1
+@raw test_parser: 0  verify_consistency: 1
+@raw trace_eval: 1
 start: rbo &seen_map
 
 ####################################################
@@ -70,10 +71,10 @@ jf button_count &boring_microwave
 press_more_buttons:
 @call &kid_in_elevator
 add iter_count 1 iter_count
-@jne iter_count 3 not_part1
+@jne iter_count 3 &not_part1
 @cpy part2_answer part1_answer
 not_part1:
-@jgt 0 visit_head_ptr &press_more_buttons
+@jgt visit_head_ptr 0 &press_more_buttons
 jt part1_answer &print_answers
 
 boring_microwave:
@@ -96,11 +97,11 @@ hlt
 # kid_in_elevator()
 #
 
-@fn 0 kid_in_elevator() local(tmp, nextptr, btnfunc, btnarg1, btnarg2, b_cx, cur_val, cur_len, cur_d1, cur_d2, cur_d3, cur_d4) global(buttons_ptr, button_count, seen_map, visit_head_ptr, next_head_ptr, SEEN_STRUCT_SIZE, BUTTON_STRUCT_SIZE, assertion_failed, assertion_failed_line, val, len, d1, d2, d3, d4)
+@fn 0 kid_in_elevator() local(tmp, nextptr, btnfunc, btnarg1, btnarg2, b_cx, cur_val, cur_len, cur_d1, cur_d2, cur_d3, cur_d4) global(buttons_ptr, button_count, seen_map, visit_head_ptr, next_head_ptr, SEEN_STRUCT_SIZE, BUTTON_STRUCT_SIZE, assertion_failed, assertion_failed_line, val, len, d1, d2, d3, d4, record_display_value, trace_eval, print_current_state, print_button_info, print_button_result)
 
 @cpy -1 next_head_ptr 
-@cpy visit_head_ptr cur_val
 next_dispval:
+@cpy visit_head_ptr cur_val
 mul cur_val SEEN_STRUCT_SIZE tmp
 add &seen_map tmp sm_read_ptr_0
 add sm_read_ptr_0 1 sm_read_ptr_1
@@ -115,14 +116,32 @@ add sm_read_ptr_0 5 sm_read_ptr_5
 @cpy sm_read_ptr_4:*0 cur_d3
 @cpy sm_read_ptr_5:*0 cur_d4
 
+jf trace_eval &no_trace_head
+@cpy cur_val val
+@cpy cur_len len
+@cpy cur_d1 d1
+@cpy cur_d2 d2
+@cpy cur_d3 d3
+@cpy cur_d4 d4
+@call &print_current_state
+no_trace_head:
+
 add buttons_ptr 1 b_read_ptr_1
 @cpy button_count b_cx
 next_button:
 add b_read_ptr_1 1 b_read_ptr_2
-add b_read_ptr_1 2 b_raed_ptr_3
+add b_read_ptr_1 2 b_read_ptr_3
 @cpy b_read_ptr_1:*0 btnfunc
 @cpy b_read_ptr_2:*0 btnarg1
 @cpy b_read_ptr_3:*0 btnarg2
+
+jf trace_eval &no_trace_button
+@cpy btnfunc ~1
+@cpy btnarg1 ~2
+@cpy btnarg2 ~3
+@call &print_button_info
+#@call &print_current_state
+no_trace_button:
 
 @cpy cur_val val
 @cpy cur_len len
@@ -134,17 +153,18 @@ add b_read_ptr_1 2 b_raed_ptr_3
 @cpy btnarg1 ~1
 @cpy btnarg2 ~2
 @call btnfunc
-# make extra sure
-mul ~1 val ~1
+@callt trace_eval &print_button_result
 @callt ~1 &record_display_value
+
+#operation_failed:
 add b_read_ptr_1 BUTTON_STRUCT_SIZE b_read_ptr_1
 add b_cx -1 b_cx
 jt b_cx &next_button
 
 @cpy __LINE__ assertion_failed_line
 jf nextptr &assertion_failed
-@cpy nextptr val
-@jgt val 0 &next_dispval
+@cpy nextptr visit_head_ptr
+@jgt visit_head_ptr 0 &next_dispval
 
 @cpy next_head_ptr visit_head_ptr
 
@@ -155,10 +175,42 @@ jf nextptr &assertion_failed
 # record_display_value()
 #
 
-@fn 0 record_display_value() local(tmp) global(next_head_ptr, seen_map, SEEN_STRUCT_SIZE, part2_answer, val, len, d1, d2, d3, d4)
+@fn 0 record_display_value() local(tmp, lenck, valck) global(next_head_ptr, seen_map, SEEN_STRUCT_SIZE, part2_answer, val, len, d1, d2, d3, d4, assertion_failed_line, assertion_failed, verify_consistency)
 mul val SEEN_STRUCT_SIZE tmp
 add &seen_map tmp sm_read_ptr_0
 jt sm_read_ptr_0:*0 &auto__return
+
+@cpy __LINE__ assertion_failed_line
+@jlt len 1 &assertion_failed
+@jgt len 4 &assertion_failed
+
+jf verify_consistency &skip_consistency_check
+
+@cpy __LINE__ assertion_failed_line
+@jlt val 1 &assertion_failed
+@cpy __LINE__ assertion_failed_line
+@jgt val 9999 &assertion_failed
+
+# make sure that the length is valid
+lt 999 val lenck
+lt 99 val tmp
+add lenck tmp lenck
+lt 9 val tmp
+add lenck tmp lenck
+add lenck 1 lenck
+@cpy __LINE__ assertion_failed_line
+@jne lenck len &assertion_failed
+
+# make sure the digit string and the integer value match
+mul d1 10 valck
+add valck d2 valck
+mul valck 10 valck
+add valck d3 valck
+mul valck 10 valck
+add valck d4 valck
+@cpy __LINE__ assertion_failed_line
+@jne valck val &assertion_failed
+skip_consistency_check:
 
 @cpy sm_read_ptr_0 sm_write_ptr_0
 add sm_write_ptr_0 1 sm_write_ptr_1
@@ -166,7 +218,7 @@ add sm_write_ptr_0 2 sm_write_ptr_2
 add sm_write_ptr_0 3 sm_write_ptr_3
 add sm_write_ptr_0 4 sm_write_ptr_4
 add sm_write_ptr_0 5 sm_write_ptr_5
-@cpy next_head_ptr sm_write_ptr_0:*0 nextptr
+@cpy next_head_ptr sm_write_ptr_0:*0
 @cpy len sm_write_ptr_1:*0
 @cpy d1 sm_write_ptr_2:*0
 @cpy d2 sm_write_ptr_3:*0
@@ -371,47 +423,45 @@ jf input_button_count &read_char
 #############################################################################
 #
 # btn_append(digit)
-#	returns 0 if failed
-#	returns 1 if success
+#	returns 0 if failed, nonzero if success
 
-@fn 1 btn_append(digit) global(val, len, d1, d2, d3, d4)
-@jlt len 4 ok
+@fn 1 btn_append(digit) local(len_incr) global(val, len, d1, d2, d3, d4)
+
+@jlt len 4 &ok
 @cpy 0 return0
 @jmp &auto__return
+
+
 ok:
-lt len 4 return0
-jf return0 &auto__return
+lt 0 val len_incr
+
 @cpy d2 d1
 @cpy d3 d2
 @cpy d4 d3
 @cpy digit d4
 mul val 10 val
 add val digit val
-add len 1 len
+add len len_incr len
 @cpy 1 return0
 @endfn
 
 #############################################################################
 #
 # btn_replace(old, new)
-#	returns 0 if the answer was 0
-#	returns nonzero if the answer was not 0
+#   returns 0 if failed, nonzero if success
 #
-# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did nothing".
-# however, if the button changes the display to 0, there's two problems:
-#	first, one of the invariants (1 <= len <= 4) is now violated
-#	second, the machine displays '0' which it already displayed at the start.
-#		since this program is searching for distinct values that can be produced,
-#		any button press that produces 0 has no effect on the answer.
+# under the spec, a "replace" button cannot fail.
+# this function can fail if it produces the value 0.  this is okay, because we *already* counted 0 at the start,
+# and we're only counting distinct output states.
 
-@fn 1 btn_replace(old, new) local(match, zf) global(val, len, d1, d2, d3, d4)
+@fn 1 btn_replace(old, new) local(match, calcd_jump) global(val, len, d1, d2, d3, d4)
 
 @cpy 0 val
-mul len -45 tmp
+mul len -26 calcd_jump
 # yet another thing that could be a single instruction if I get basic expression evaluator support added
-add tmp 180 tmp
-add tmp &d1_replace tmp
-@jmp tmp
+add calcd_jump 104 calcd_jump
+add calcd_jump &d1_replace calcd_jump
+@jmp calcd_jump
 
 # let's sketch these out:
 
@@ -438,7 +488,7 @@ add tmp &d1_replace tmp
 
 # updating from there: 4 instructions and 15 words for postprocessing.
 
-# total: 9 instructions, 45 words
+# total: 7 instructions, 26 words
 
 # i'd forgotten about @setpattern until I was looking over compile.pl again. i can definitely leverage it here.
 
@@ -451,7 +501,7 @@ jf match &PATTERN___no_update
 add new 0 PATTERN__
 PATTERN___no_update:
 mul val 10 val
-add val PATTERN_ val
+add val PATTERN__ val
 jt val &PATTERN___val_nonzero
 add len -1 len
 PATTERN___val_nonzero:
@@ -462,7 +512,7 @@ jf match &PATTERN___no_update
 add new 0 PATTERN__
 PATTERN___no_update:
 mul val 10 val
-add val PATTERN_ val
+add val PATTERN__ val
 jt val &PATTERN___val_nonzero
 add len -1 len
 PATTERN___val_nonzero:
@@ -473,7 +523,7 @@ jf match &PATTERN___no_update
 add new 0 PATTERN__
 PATTERN___no_update:
 mul val 10 val
-add val PATTERN_ val
+add val PATTERN__ val
 jt val &PATTERN___val_nonzero
 add len -1 len
 PATTERN___val_nonzero:
@@ -484,7 +534,7 @@ jf match &PATTERN___no_update
 add new 0 PATTERN__
 PATTERN___no_update:
 mul val 10 val
-add val PATTERN_ val
+add val PATTERN__ val
 jt val &PATTERN___val_nonzero
 add len -1 len
 PATTERN___val_nonzero:
@@ -496,20 +546,18 @@ PATTERN___val_nonzero:
 #############################################################################
 #
 # btn_div(divisor)
-#   2 <= divisor < 10
-#	returns 0 if the answer was 0
-#	returns nonzero if the answer was not 0
+#   PRECONDITION: 2 <= divisor < 10
+#   returns 0 if failed, nonzero if success
 #
-# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
-# however:
-#		since this program is searching for distinct values that can be produced,
-#		any button press that produces 0 has no effect on the answer.
+# under the spec, a "div" button cannot fail.
+# this function can fail if it produces the value 0.  this is okay, because we *already* counted 0 at the start,
+# and we're only counting distinct output states.
 #
 # this might be the most sophisticated one yet. 
 #
 # I tried a different tack here than I did with btn_replace.
 
-@fn 1 btn_div(arg_divisor) local(divisor, digit, acc, cx, pq, keep_digit, tmp1, tmp2, negadivisor, dm1, bcbase) global(val, len, d1, d2, d3, d4, d4_end, baseconv)
+@fn 1 btn_div(arg_divisor) local(divisor, acc, cx, pq, tmp1, tmp2, negadivisor, dm1, bcbase) global(val, len, d1, d2, d3, d4, d4_end, baseconv)
 
 @cpy arg_divisor divisor
 # val < divisor: the value rounds down to zero.
@@ -522,11 +570,12 @@ add divisor -1 dm1
 add divisor 1 tmp1
 add divisor -2 tmp2
 mul tmp1 tmp2 tmp1
+add tmp1 negadivisor tmp1
 add tmp1 &baseconv bcbase
 
 @cpy 0 val
-mul len -1 tmp
-add tmp &d4_end read_ptr
+mul len -1 read_ptr
+add read_ptr &d4_end read_ptr
 
 @cpy len cx
 @cpy 0 acc
@@ -537,7 +586,7 @@ mul acc 10 acc
 add acc read_ptr:*0 acc
 lt dm1 acc pq
 jf pq &pq0
-add acc negadivisor acc
+mul acc 2 acc
 add bcbase acc bctbl_read_ptr_q
 add bctbl_read_ptr_q 1 bctbl_read_ptr_r
 @cpy bctbl_read_ptr_q:*0 pq
@@ -546,8 +595,9 @@ pq0:
 @cpy read_ptr write_ptr
 @cpy pq write_ptr:*0
 add val pq val
-jt val no_drop_digit
+jt val &no_drop_digit
 add len -1 len
+no_drop_digit:
 
 add read_ptr 1 read_ptr
 add cx -1 cx
@@ -557,34 +607,29 @@ jt cx &read_next_digit
 
 @endfn
 
-
 #############################################################################
 #
 # btn_mul(scalar)
-#   2 <= scalar < 10
-#	returns 0 if the answer was 0
-#	returns nonzero if the answer was not 0
+#   PRECONDITION: 2 <= divisor < 10
+#   returns 0 if failed, nonzero if success
 #
-# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
-# however:
-#		since this program is searching for distinct values that can be produced,
-#		any button press that produces 0 has no effect on the answer.
-#
-# this might be the most sophisticated one yet. 
-#
-# I tried a different tack here than I did with btn_replace.
+# like most others, will fail if it produces the value 0.
 
-@fn 1 btn_mul(arg_scalar) local(scalar, digit, cx, pq, tmp1, tmp2) global(val, len, d1, d2, d3, d4, d4_end, baseconv_10)
+@fn 1 btn_mul(arg_scalar) local(scalar, digit, cx, pq) global(val, len, d1, d2, d3, d4, d4_end, baseconv_10)
 
 @cpy arg_scalar scalar
 # multiplying zero by anything is a waste of time
 @cpy val return0
 jf return0 &auto__return
 
-# multiplying a value >= mul_limits[scalar] by scalar will exceed (10^4-1)
 mul val scalar val
-lt 9999 val return0
+lt val 10000 return0
 jf return0 &auto__return
+
+mul d1 scalar d1
+mul d2 scalar d2
+mul d3 scalar d3
+mul d4 scalar d4
 
 @cpy len cx
 @cpy 0 pq
@@ -594,9 +639,9 @@ process_next_digit:
 add pq read_ptr:*0 digit
 lt 9 digit pq
 jf pq &pq0
-mul digit 2 tmp1 
-add &baseconv_10 tmp1 bc10_read_ptr_q
-add bc10_read_ptr_q 1 bc10_read_ptr_r
+mul digit 2 digit 
+add &baseconv_10 digit bc10_read_ptr_q
+add bc10_read_ptr_q 1  bc10_read_ptr_r
 @cpy bc10_read_ptr_q:*0 pq
 @cpy bc10_read_ptr_r:*0 digit
 pq0:
@@ -607,10 +652,11 @@ add read_ptr -1 read_ptr
 add cx -1 cx
 jt cx &process_next_digit
 
-jf pq &done
+jf pq &no_final_carryout
 add write_ptr -1 carryout_write_ptr
 @cpy pq carryout_write_ptr:*0
 add len 1 len
+no_final_carryout:
 
 @cpy val return0
 
@@ -620,73 +666,108 @@ add len 1 len
 #############################################################################
 #
 # btn_oct()
-#	returns 0 if the input value outside the range [1, 4095] / (0, 4096)
-#	returns nonzero if the answer lies inside that range
+#	returns 0 if the operation failed, nonzero on success
 #
-# from a *technical* perspective, this is wrong. 0 is supposed to mean "the button did something".
-# however:
-#		since this program is searching for distinct values that can be produced,
-#		any button press that produces 0 has no effect on the answer.
-#
-# this might be the most sophisticated one yet. 
-#
-# I tried a different tack here than I did with btn_replace.
 
-@fn 1 btn_oct() local(digit, pq, pq2, tmp, cx, tmpq) global(val, len, d1, d2, d3, d4, d4_end, baseconv_8)
+@fn 1 btn_oct() local(digit, pq, tmp, cx, d1_7, d1_5, d2_4, d3_2) global(val, len, d1, d2, d3, d4, d4_end, baseconv_8)
+# 0-7 are already in octal
 @jlt val 8 &done
+# values that aren't less than 4096 won't fit onto the screen, and fail
 lt val 4096 return0
 jf return0 &auto__return
 
-@jeq 
+# man, LA can do damn near *everything*, can't it
 
-# there would be complications if there could be more than 9 digits:
-# (log(10)/log(8))y > y+1  shows that the changeover is between 9 and 10, which means if there's more than 9 decimal digits,
-# that could carry out through 2 places.
+# [1 0 0 0] [d1]   [d1]             MAX:  4 (d1 <= 4 to even get here)  + 3 carry-in = 7
+# [7 1 0 0] [d2] = [7d1 + d2]       MAX: 30 (number beginning with 39)  + 6 carry-in = 36
+# [5 4 1 0] [d3]   [5d1 + 4d2 + d3] MAX: 60 (number beginning with 399) + 6 carry-in = 66
+# [0 4 2 1] [d4]   [4d2 + 2d3 + d4] MAX: 63 (number ending in 999)
 
-@cpy 0 pq
-@cpy 0 pq2
-mul len -1 tmp
-add tmp &d4_end read_ptr
+mul d1 7 d1_7
+mul d1 5 d1_5
+mul d2 4 d2_4
+mul d3 2 d3_2
+
+add d2 d1_7 d2
+
+add d3 d2_4 d3
+add d3 d1_5 d3
+
+add d4 d2_4 d4
+add d4 d3_2 d4
+
+# horner's method and direct: same number of instructions. huh.
+mul d1 10 val
+add val d2 val
+mul val 10 val
+add val d3 val
+mul val 10 val
+add val d4 val
+
+# mul d1 1000 val
+# mul d2  100 tmp
+# add val tmp val
+# mul d3   10 tmp
+# add val tmp val
+# add val  d4 val
+
+# this is flawed. it only works correctly if we've already normalized it, which we haven't yet.
+
+lt 999 val len
+lt  99 val tmp
+add len tmp len
+lt   9 val tmp
+add len tmp len
+add len 1 len
+
 @cpy len cx
+@cpy &d4_end read_ptr
+@cpy 0 pq
 
-# d1w^3 + d2w^2 + d3w + d4
-# hrm.
-# w^3 = 1000 = 1750 octal
-# w^2 =  100 =  144 octal
-# w   =   10 =   12 octal
-
-@jeq len 3 &len_is_3
-@jeq len 2 &len_is_2
-
-
-# dividing d4 by 8 can produce q4 in {0,1} and r4 in 0-7
-# d3w + q4 is in the range 0-91
-# d2w^2 + q
-# if I subtract 80 first, though, 
-#		d3+q4 is in the range 0-10, producing q3 in the range {0,1} and r3 in ther range 0-7
-# d2+q3 is in the range 0-10
-# dividing (d3+q4) by 8 can p
-
-read_next_digit:
+loop:
+add read_ptr -1 read_ptr
 add pq read_ptr:*0 digit
-# NOTE: value at read_ptr < 10
-# pq < 8
-# therefore, 
 lt 7 digit pq
-add &baseconv_8 tmp1 bc8_read_ptr_q
-add bc8_read_ptr_q 1 bc8_read_ptr_r
-@cpy bc8_read_ptr_q:*0 pq
-@cpy bc8_read_ptr_r:*0 digit
-
-
-
+jf pq &pq0
+mul digit 2 digit
+add &baseconv_8 digit bc_read_ptr_q
+add bc_read_ptr_q 1 bc_read_ptr_r
+@cpy bc_read_ptr_q:*0 pq
+@cpy bc_read_ptr_r:*0 digit
+pq0:
+@cpy read_ptr write_ptr
+@cpy digit write_ptr:*0
+add cx -1 cx
+jt cx &loop
 
 done:
 @cpy val return0 
 @endfn
 
-@fn 0 btn_bksp()
-hlt
+#############################################################################
+#
+# btn_bksp()
+#	returns 0 if the operation failed, nonzero on success
+#
+
+@fn 1 btn_bksp() global(val, len, d1, d2, d3, d4)
+add len -1 len
+jf len &zilch
+
+@cpy d3 d4
+@cpy d2 d3
+@cpy d1 d2
+@cpy 0 d1
+
+mul d1 10 val
+add val d2 val
+mul val 10 val
+add val d3 val
+mul val 10 val
+add val d4 val
+
+zilch:
+mul val len return0
 @endfn
 
 baseconv:
@@ -695,16 +776,10 @@ baseconv:
 @raw 1 0 1 1 1 2 1 3 2 0 2 1 2 2 2 3 3 0 3 1 3 2 3 3 4 0 4 1 4 2 4 3 5 0 5 1 5 2 5 3 6 0 6 1 6 2 6 3 7 0 7 1 7 2 7 3 8 0 8 1 8 2 8 3 9 0 9 1 9 2 9 3
 @raw 1 0 1 1 1 2 1 3 1 4 2 0 2 1 2 2 2 3 2 4 3 0 3 1 3 2 3 3 3 4 4 0 4 1 4 2 4 3 4 4 5 0 5 1 5 2 5 3 5 4 6 0 6 1 6 2 6 3 6 4 7 0 7 1 7 2 7 3 7 4 8 0 8 1 8 2 8 3 8 4 9 0 9 1 9 2 9 3 9 4
 @raw 1 0 1 1 1 2 1 3 1 4 1 5 2 0 2 1 2 2 2 3 2 4 2 5 3 0 3 1 3 2 3 3 3 4 3 5 4 0 4 1 4 2 4 3 4 4 4 5 5 0 5 1 5 2 5 3 5 4 5 5 6 0 6 1 6 2 6 3 6 4 6 5 7 0 7 1 7 2 7 3 7 4 7 5 8 0 8 1 8 2 8 3 8 4 8 5 9 0 9 1 9 2 9 3 9 4 9 5
-@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 2 0 2 1 2 2 2 3 2 4 2 5 2 6 3 0 3 1 3 2 3 3 3 4 3 5 3 6 4 0 4 1 4 2 4 3 4 4 4 5 4 6 5 0 5 1 5 2 5 3 5 4 5 5 5 6 6 0 6 1 6 2 6 3 6 4 6 5 6 6 7 0 7 1 7 2 7 3 7 4 7 5 7 6 8 0 8 1 8 2 8 3 8 4 8 5 8 6 9 0 9 1 9 2 9 3 9 4 9 5 9 6
-baseconv_8:
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 2 0 2 1 2 2 2 3 2 4 2 5 2 6 3 0 3 1 3 2 3 3 3 4 3 5 3 6 4 0 4 1 4 2 4 3 4 4 4 5 4 6 5 0 5 1 5 2 5 3 5 4 5 5 5 6 6 0 6 1 6 2 6 3 6 4 6 5 6 6 7 0 7 1 7 2 7 3 7 4 7 5 7 6 8 0 8 1 8 2 8 3 8 4 8 5 baseconv_8: 8 6 9 0 9 1 9 2 9 3 9 4 9 5 9 6
 @raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7
-@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 1 8 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 2 8 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 3 8 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 4 8 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 5 8 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 6 8 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 7 8 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 8 8 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7 9 8
-baseconv_10:
+@raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 1 8 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 2 8 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 3 8 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 4 8 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 5 8 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 6 8 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 7 8 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 baseconv_10: 8 8 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7 9 8
 @raw 1 0 1 1 1 2 1 3 1 4 1 5 1 6 1 7 1 8 1 9 2 0 2 1 2 2 2 3 2 4 2 5 2 6 2 7 2 8 2 9 3 0 3 1 3 2 3 3 3 4 3 5 3 6 3 7 3 8 3 9 4 0 4 1 4 2 4 3 4 4 4 5 4 6 4 7 4 8 4 9 5 0 5 1 5 2 5 3 5 4 5 5 5 6 5 7 5 8 5 9 6 0 6 1 6 2 6 3 6 4 6 5 6 6 6 7 6 8 6 9 7 0 7 1 7 2 7 3 7 4 7 5 7 6 7 7 7 8 7 9 8 0 8 1 8 2 8 3 8 4 8 5 8 6 8 7 8 8 8 9 9 0 9 1 9 2 9 3 9 4 9 5 9 6 9 7 9 8 9 9
-
-# I didn't need this, lol
-#mul_limits: 10000 10000 5000 3334 2500 2000 1667 1429 1250 1112 1000
-
 
 ############################################################################################
 # output.lib
@@ -995,10 +1070,108 @@ add input_column 1 ~3
 
 #####################################
 #
+# get_button_function_name(address)
+#
+
+@fn 1 get_button_function_name(address) local(fn_ptr) global(btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp)
+
+@localstr name_append:"append"
+@localstr name_replace:"replace"
+@localstr name_div:"div"
+@localstr name_mul:"mul"
+@localstr name_oct:"oct"
+@localstr name_bksp:"bksp"
+@localstr name_error:"MISSINGNO"
+
+@cpy address fn_ptr
+
+@cpy &name_append return0
+@jeq fn_ptr &btn_append &auto__return
+
+@cpy &name_replace return0
+@jeq fn_ptr &btn_replace &auto__return
+
+@cpy &name_div return0
+@jeq fn_ptr &btn_div &auto__return
+
+@cpy &name_mul return0
+@jeq fn_ptr &btn_mul &auto__return
+
+@cpy &name_oct return0
+@jeq fn_ptr &btn_oct &auto__return
+
+@cpy &name_bksp return0
+@jeq fn_ptr &btn_bksp &auto__return
+
+@cpy &name_error return0
+
+@endfn
+
+#####################################
+#
+# print_current_state()
+#
+
+@fn 0 print_current_state() global(printf, val, len, d1, d2, d3, d4)
+@localstr fmt: "Value: %d length: %d '%c%c%c%c'\n"
+@cpy &fmt ~1
+@cpy val ~2
+@cpy len ~3
+add d1 '0' ~4
+add d2 '0' ~5
+add d3 '0' ~6
+add d4 '0' ~7
+@call &printf
+@endfn
+
+#####################################
+#
+# print_button_info(func, arg1, arg2)
+#
+
+@fn 0 print_button_info(func, arg1, arg2) global(printf, print_string, get_button_function_name)
+@localstr fmt: "(%d, %d)"
+
+@cpy func ~1
+@call &get_button_function_name
+@call &print_string
+
+@cpy &fmt ~1
+@cpy arg1 ~2
+@cpy arg2 ~3
+@call &printf
+
+@endfn
+
+
+@fn 0 print_button_result(status) local(mask) global(print_string, print_current_state)
+
+@localstr failed: "FAILED\n"
+@localstr sequitur: " -> "
+
+out ':'
+out 32
+
+eq status 0 mask
+@cpy &failed ~1
+jf status &misclabel
+@cpy &sequitur ~1
+misclabel:
+@call &print_string
+
+jf status &auto__return
+
+@call &print_current_state
+
+@endfn
+
+
+#####################################
+#
 # report_parse_status()
 #
 
-@fn naked report_parse_status() global(printf, print_string, buttons_ptr, input_button_count, button_count, btn_append, btn_replace, btn_div, btn_mul, btn_oct, btn_bksp, BUTTON_STRUCT_SIZE)
+@fn naked report_parse_status() global(printf, print_string, buttons_ptr, input_button_count, button_count, BUTTON_STRUCT_SIZE, get_button_function_name, print_button_info)
 @localstr header_fmt: "Successfully parsed %d buttons (%d useful).\n"
 @cpy &header_fmt ~1
 @cpy input_button_count ~2
@@ -1026,47 +1199,12 @@ add button_address   3 read_arg2_ptr
 @cpy read_arg1_ptr:*0 fn_arg1
 @cpy read_arg2_ptr:*0 fn_arg2
 
-@localstr name_append:"append"
-@localstr name_replace:"replace"
-@localstr name_div:"div"
-@localstr name_mul:"mul"
-@localstr name_oct:"oct"
-@localstr name_bksp:"bksp"
-@localstr name_error:"MISSINGNO"
-
-eq fn_ptr &btn_append ~1
-mul ~1 &name_append ~1
-
-eq fn_ptr &btn_replace ~2
-mul ~2 &name_replace ~2
-add ~1 ~2 ~1
-
-eq fn_ptr &btn_div ~2
-mul ~2 &name_div ~2
-add ~1 ~2 ~1
-
-eq fn_ptr &btn_mul ~2
-mul ~2 &name_mul ~2
-add ~1 ~2 ~1
-
-eq fn_ptr &btn_oct ~2
-mul ~2 &name_oct ~2
-add ~1 ~2 ~1
-
-eq fn_ptr &btn_bksp ~2
-mul ~2 &name_bksp ~2
-add ~1 ~2 ~1
-
-eq ~1 0 ~2
-mul ~2 &name_error ~2
-add ~1 ~2 ~1
-@call &print_string
-
-@localstr arg_fmt: "(%d, %d)\n"
-@cpy &arg_fmt ~1
+@cpy fn_ptr ~1
 @cpy fn_arg1:0 ~2
 @cpy fn_arg2:0 ~3
-@call &printf
+
+@call &print_button_info
+out '\n'
 
 add button_address BUTTON_STRUCT_SIZE button_address
 add buttons_left:0 -1 buttons_left

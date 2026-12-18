@@ -20,7 +20,7 @@ void Main()
 	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day05");
 	var input_path = Path.Combine(
 		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day05.txt"
-		WorkDir, "test1.txt"
+		WorkDir, "example.txt"
 		);
 
 
