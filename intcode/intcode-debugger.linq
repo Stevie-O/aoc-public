@@ -19,8 +19,8 @@ void Main()
 	Util.NewProcess = true;
 	var dir = WorkDir = Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"../2026/day08");
 	var input_path = Path.Combine(
-		//Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day05.txt"
-		WorkDir, "example.txt"
+		Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"LINQPad Queries\advent-of-code\2026\day08.txt"
+		//WorkDir, "hostile5.txt"
 		);
 
 
@@ -86,7 +86,7 @@ void Main()
 				Path.Combine(Path.GetDirectoryName(Util.CurrentQueryPath), @"intcode-execlog.txt"), false, new UTF8Encoding(false))
 				);
 		//Console.WriteLine("PART 1");
-		RunUntilHalt(cpu, instruction_limit: 99_999);
+		RunUntilHalt(cpu, instruction_limit: 999_999);
 		/*
 		Console.WriteLine("-----------------");
 		cpu = cpu.Patch((1, 1));

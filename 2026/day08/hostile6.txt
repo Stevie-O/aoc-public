@@ -1,0 +1,2 @@
+Seed: abc
+Password start: 1234x

@@ -422,7 +422,6 @@ add input_column -1 input_column
 @jmp &terminate
 
 probably_digit:
-add input_column 1 input_column
 @jgt ch '9' &terminate
 add digit_count 1 digit_count
 add ch -'0' ch
