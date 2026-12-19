@@ -1,0 +1,186 @@
+#!intcode-include
+############################################################################################
+# name: read_unsigned_integer_checked.lib
+# version: 20261218-0001
+# requires: output.lib input_vars.lib
+
+#############################################################################
+#
+# read_unsigned_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode)
+#
+# Read an unsigned integer from stdin, doing additional validation
+#
+# expected_terminator (~1): the character that is expected to terminate the number
+# empty_mode          (~2): behavior if no characters are read
+#       0 = zero-length input is invalid. even if the expected terminator is read, it counts as unexpected.
+#       1 = zero-length input is valid, the returned value is zero
+# newline_mode        (~2): behavior if terminated by '\n'
+#       set to -1 if expected_terminator is '\n' and eof_mode is -1
+#       0 = newline is invalid and will be treated as any other invalid character
+#       1 = newline is valid if and only if it was the only character read
+#      -1 = newline is a valid alternate to expected_terminator
+# eof_mode            (~3): behavior if terminated by EOF
+#      -1 = treat EOF as newline
+#       0 = EOF is invalid and will generate an "unexpected EOF"
+#       1 = EOF is valid if it was read immediately
+#
+# Return values:
+#       ~1 = the value that was read (or 0 if no digits were read, but the read was still considered successful)
+#       ~2 = 1 if a value was successfully read
+#            0 if a blank input was successfully read (if empty_mode=0, this can only happen if newline_mode=1 or eof_mode=0 and we got newline/EOF)
+#           -1 if a value was successfully read and terminated by a newline instead of expected_terminator
+#           -2 if a value was successfully read and terminated by an EOF instead of expected_terminator
+
+@fn 2 read_unsigned_integer_checked(expected_terminator, empty_mode, newline_mode, eof_mode) local(status) global(read_unsigned_integer, report_unexpected_character, report_unexpected_eof)
+
+@call &read_unsigned_integer
+# set status to 1 if we read a value, else 0
+lt 0 ~2 status
+@jeq ~3 expected_terminator &got_expected_terminator
+@jeq ~3 '\n' &got_newline
+jf ~3 &got_eof
+# we didn't get the expected terminator, a newline, *or* EOF. bail.
+@jmp &report_unexpected_character
+
+got_expected_terminator:
+# if empty_mode is 1, we always accept the expected terminator
+jt empty_mode &exit_fn
+# if empty_mode is 0, we accept only if we read a value
+jt status &exit_fn
+@jmp &report_unexpected_character
+
+got_eof:
+# if eof_mode is 0, eof is unexpected
+jf eof_mode &report_unexpected_eof
+# if eof_mode is -1, eof is treated like a newline
+@jlt eof_mode 0 &got_newline
+# if eof_mode is 1, eof is valid only if we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_eof
+
+got_newline:
+# if newline_mode is 0, treat it as an invalid character
+jf newline_mode &report_unexpected_character
+jf status &no_adjust_status
+eq ~3 0 actually_eof
+add status actually_eof:0 status
+mul status -1 status
+no_adjust_status:
+# if newline_mode is -1, it acts like expected_terminator
+@jlt newline_mode 0 &got_expected_terminator
+# otherwise, newline_mode is 1, and it's only valid when we didn't read any digits
+jf status &exit_fn
+@jmp &report_unexpected_character
+
+exit_fn:
+@cpy ~1 return0
+@cpy status return1
+
+@endfn
+
+############################################################################################
+# input.lib
+# version 20251227-0001
+
+# 0-based line and column number for stdin
+# pending_newline is 1 if a previous input operation saw a newline
+@raw pending_newline: 0 input_line: 0 input_column: 0
+
+#############################################################################
+#
+# Read a unsigned integer from input.
+#
+# Return values:
+#    ~1 - the value that was read, -or- 0 if no digits were read
+#    ~2 - the number of digits that were read
+#    ~3 - the (non-digit) input value that terminated the read, or 0 if the input was terminated by an EOF indicator
+#
+# Revision history:
+# - Version 20261218-0001:
+#   Replaced pending_newline with prev_line_column, which reduces the need for complex coordination with other input routines
+#   Also added saw_eof, which is *also* simplifies coordination between multiple input routines
+# - Version 20251227-0001:
+#   Most inputs are digits, so check for >= '0' FIRST.
+#   This increases the size of the program slightly, but it reduces the number of instructions that
+#   must be executed for each digit by 6.  That adds up a *lot*
+# - Initial version: 
+#    I didn't think to keep track of it
+
+@fn 3 read_unsigned_integer() local(acc, digit_count, ch) global(prev_line_column, saw_eof, input_line, input_column)
+
+@cpy 0 acc
+@cpy 0 digit_count
+
+read_loop:
+in ch
+add input_column 1 input_column
+@jge ch '0' &probably_digit
+@jeq ch '\n' &handle_newline
+@jle ch 4 &handle_eof
+@jeq ch 26 &handle_eof
+@jne ch '\r' &terminate
+add input_column -1 input_column
+@jmp &terminate
+
+probably_digit:
+add input_column 1 input_column
+@jgt ch '9' &terminate
+add digit_count 1 digit_count
+add ch -'0' ch
+mul acc 10 acc
+add acc ch acc
+@jmp &read_loop
+
+handle_newline:
+@cpy input_column prev_line_column
+@cpy 0 input_column
+add input_line 1 input_line
+@jmp &terminate
+
+handle_eof:
+@cpy 1 saw_eof
+@cpy 0 ch
+
+terminate:
+
+# with no parameters:
+# 	acc and return0 are aliased
+#   digit_count and return1 are aliased
+#   ch and return2 are aliased
+#
+# also, in retrospect, topaz should've made them return1, return2, return3 -- that way their names would match the ~1 ~2 ~3 you use
+# in the code.
+
+@reference return0 return1 return2
+
+@endfn
+
+# report_unexpected_character: ~3 is the character (0 if EOF)
+
+@str str_unexpected_character_in_input_fmt: "Unexpected character '%C' in input at line %d, column %d\n"
+# - Version 20261218-0001:
+report_unexpected_character:
+# having this jump makes eof_mode easier to implement
+jf ~3 &report_unexpected_eof
+jf input_column &skip_nl_fixup
+@jne ~3 '\n' &skip_nl_fixup
+# rewind 
+add input_line -1 input_line
+@cpy prev_column input_column
+skip_nl_fixup:
+@cpy &str_unexpected_character_in_input_fmt ~1
+@cpy ~3 ~2
+add input_line 1 ~3
+add input_column 0 ~4
+@jmp &printf_error_and_die
+
+@str str_unexpected_end_of_file_fmt: "Unexpected end-of-file in input at line %d, column %d\n"
+report_unexpected_eof:
+@cpy &str_unexpected_end_of_file_fmt ~1
+add input_line 1 ~2
+add input_column 0 ~3
+@jmp &printf_error_and_die
+
+# end of read_unsigned_Integer_checked.lib
+############################################################################################
+
