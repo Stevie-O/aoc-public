@@ -78,14 +78,6 @@ exit_fn:
 
 @endfn
 
-############################################################################################
-# input.lib
-# version 20251227-0001
-
-# 0-based line and column number for stdin
-# pending_newline is 1 if a previous input operation saw a newline
-@raw pending_newline: 0 input_line: 0 input_column: 0
-
 #############################################################################
 #
 # Read a unsigned integer from input.
@@ -162,8 +154,8 @@ terminate:
 report_unexpected_character:
 # having this jump makes eof_mode easier to implement
 jf ~3 &report_unexpected_eof
-jf input_column &skip_nl_fixup
 @jne ~3 '\n' &skip_nl_fixup
+jt pending_newline &skip_nl_fixup
 # rewind 
 add input_line -1 input_line
 @cpy prev_column input_column

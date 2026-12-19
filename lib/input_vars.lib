@@ -7,7 +7,7 @@
 # input_column: number of characters read since the beginning of the line
 # prev_line_column: number of characters read since the beginning of the *previous* line (+1 if EOF was read)
 # saw_eof: 1 if EOF was read
-@raw prev_line_column: 0 input_line: 0 input_column: 0 saw_eof: 0
+@raw prev_line_column: 0 input_line: 0 input_column: 0 saw_eof: 0 pending_newline: 0
 
 # end of input_vars.lib
 ############################################################################################
