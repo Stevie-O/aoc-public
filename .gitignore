@@ -1,4 +1,6 @@
 day*.txt
+# debug output logs
+*.out
 
 intcode-execlog.txt
 output.txt

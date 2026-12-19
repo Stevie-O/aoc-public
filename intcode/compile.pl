@@ -65,6 +65,25 @@ if (defined $out_path) { print "Wrote $out_path\n"; }
 
 sub flipcoin() { !($opt{randomize}) || rand()<.5 }
 
+sub split_vals($) {
+    my ($line) = @_;
+    my @vals;
+    my $ends_in_label = 0;
+    $line =~ s/^\s+//;
+    while (length $line) {
+        die "error during parse of '$line'" unless $line =~ s/^\s*("(?:\\.|[^"\\])+"|'(?:\\.|[^'\\])+'|[^"']\S*)\s*//;
+        if ($ends_in_label) {
+           $vals[-1] .= $1;
+           $ends_in_label = 0; 
+        } else {
+            push @vals, $1;
+            $ends_in_label = $1 =~ /:$/
+        }
+    }
+    #warn "'$_[0]' => ", map("[$_]", @vals), "\n";
+    return @vals;
+}
+
 sub compile {
   my ($asm, $opt) = @_;
   my @source_line_numbers;
@@ -445,8 +464,10 @@ sub compile {
 
     # 2026-12-07: it's easier to patch this here than fix every callsite
     $line =~ s/rb_offset_of\((\w+)\)/resolve_rb_offset_of($1)/ge;
-
-    my @in_vals = grep {/\S/} split(/\s+/, $line);
+    
+    #my @in_vals = grep {/\S/} split(/\s+/, $line);
+    # ^ just a smidge too simple, unfortunately
+    my @in_vals = split_vals($line);
     my @out_vals;
 
     my $linemode = '';
