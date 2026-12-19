@@ -153,7 +153,7 @@ sub compile {
      return 1 if $_[0] =~ /^(?:\w+\:)?(?:\&\w+|~-?\d+)$/;
      if ($_[0] =~ /^(?:\w+\:)?(\w+)$/) {
          my $label = get_full_label($1);
-         return 1 if exists $label_mode{$label};
+         return 1 if exists $label_mode{$label} && $label_mode{$label} == 2;
      }
      return 0;
   }
@@ -419,6 +419,14 @@ sub compile {
       my $raw_line = '@raw '.(defined $label ? "$label:" : "").join(" ", length($str), map {ord($_)} split(//,$str));
       push @local_strings, [$., $raw_line];
       return ();
+    },
+    zstr => sub {
+      my ($line, $needs_label) = @_;
+      die "invalid string macro: $line" unless $line =~ /^\@zstr\s+(?:(\w+)\:\s*)?\"(.*?)\"\s*$/;
+      my ($label, $str) = ($1,$2);
+      $str =~ s#\\(.)#$str_escape{$1} // die "unknown str escape for $1"#ge;
+      
+      return '@raw '.(defined $label ? "$label:" : "").join(" ", map({ord($_)} split(//,$str)), 0);
     },
     str => sub {
       my ($line) = @_;
