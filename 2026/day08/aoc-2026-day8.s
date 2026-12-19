@@ -73,11 +73,18 @@ jt pending_newline &finished_reading
 @jeq ~0 '\t' &input_char
 @cpy ~0 ~3
 # sorry, no control characters in your password. not even vertical tabs or carriage returns
-@jmp &report_unexpected_character
+@jmp &bad_seed_char
 input_char:
 add seed_len 1 seed_len
 rbo 1
 @jmp &read_seed_loop
+
+bad_seed_char:
+add input_column seed_len input_column
+seed_is_blank:
+# we haven't counted the character we just read
+add input_column 1 input_column
+@jmp &report_unexpected_character
 
 got_eof:
 add input_column seed_len input_column
@@ -85,7 +92,7 @@ add input_column seed_len input_column
 
 finished_reading:
 @cpy ~0 ~3
-jf seed_len &report_unexpected_character
+jf seed_len &seed_is_blank
 @cpy 0 pending_newline
 add 1 input_line input_line
 @cpy 0 input_column
