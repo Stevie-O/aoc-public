@@ -360,16 +360,17 @@ sub compile {
         "$ret_label:",
       );
     },
-    tailcall => sub {
-      # @tailcall &destination &return-to
+    calljmp => sub {
+      # call a function, then after it returns, jump to the specified address
+      # @calljmp &function &return-to
       my ($line) = @_;
-      die "invalid \@tailcall syntax (expected '\@tailcall &destination &return_to'): $line"  unless $line =~ /^\@tailcall\s+(\S+)\s+(\S+)\s*$/;
+      die "invalid \@calljmp syntax (expected '\@calljmp &destination &return_to'): $line"  unless $line =~ /^\@calljmp\s+(\S+)\s+(\S+)\s*$/;
       my $fnexpr = $1;
       my $raexpr = $2;
       # TODO: set things up so the compiler warns if your return-to is a function
       # and your destination *isn't*
-      $warn->("\@tailcall destination $fnexpr is not an address") unless jump_target_looks_sane($fnexpr);
-      $warn->("\@tailcall return-to $raexpr is not an address") unless jump_target_looks_sane($raexpr);
+      $warn->("\@calljmp destination $fnexpr is not an address") unless jump_target_looks_sane($fnexpr);
+      $warn->("\@calljmp return-to $raexpr is not an address") unless jump_target_looks_sane($raexpr);
       return (
         "\@cpy $raexpr ~0",
         "\@jmp $fnexpr",
